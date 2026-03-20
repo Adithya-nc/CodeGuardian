@@ -13,11 +13,19 @@ export type SecurityVulnerability = {
   cwe: string;
 };
 
+export type ComplexityResult = {
+  timeComplexity: string;
+  spaceComplexity: string;
+  explanation: string;
+};
+
 export type AnalysisResult = {
   score: number;
   issues: Issue[];
   explanation: string;
   securityVulnerabilities: SecurityVulnerability[];
+  complexity?: ComplexityResult;
+  walkthrough?: string;
 };
 
 export type RefactorState = {
@@ -27,6 +35,17 @@ export type RefactorState = {
     explanation: string;
   };
   error?: string;
+};
+
+export type TestGenState = {
+  status: 'idle' | 'loading' | 'success' | 'error';
+  tests?: string;
+  error?: string;
+};
+
+export type ChatMessage = {
+  role: 'user' | 'assistant';
+  content: string;
 };
 
 export type GeneratePerfectCodeOutput = {

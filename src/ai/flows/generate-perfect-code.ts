@@ -1,12 +1,11 @@
-
 'use server';
 
-/**
- * @fileOverview An AI agent for generating flawless code using Vertex AI for Firebase.
- */
-
-import { ai } from '@/ai/genkit';
+import { Groq } from 'groq-sdk';
 import { z } from 'zod';
+
+const groq = new Groq({
+  apiKey: process.env.GROQ_API_KEY,
+});
 
 const GeneratePerfectCodeOutputSchema = z.object({
   perfectCode: z.string(),
@@ -16,26 +15,36 @@ const GeneratePerfectCodeOutputSchema = z.object({
 export type GeneratePerfectCodeOutput = z.infer<typeof GeneratePerfectCodeOutputSchema>;
 
 export async function generatePerfectCode(input: { code: string }): Promise<GeneratePerfectCodeOutput> {
-  const { text } = await ai.generate({
-    model: 'vertexai/gemini-1.5-flash',
-    prompt: `Rewrite the following code to be 100% perfect, optimized, secure, and clean. Follow industry best practices.
-
-    IMPORTANT: Your response must be a single, valid JSON object matching this structure:
-    {
-      "perfectCode": "string",
-      "explanation": "string"
-    }
-
-    Original Code:
-    ${input.code}`,
-  });
-
   try {
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON found in response");
-    const parsed = JSON.parse(jsonMatch[0]);
-    return GeneratePerfectCodeOutputSchema.parse(parsed);
-  } catch (e) {
-    throw new Error("AI failed to generate perfect code.");
+    const chatCompletion = await groq.chat.completions.create({
+      messages: [
+        {
+          role: 'system',
+          content: `You are a Senior Principal Engineer. Rewrite code to its NEAREST TO PERFECT version.
+          GUIDELINES:
+          - NEAREST BUT NOT 1:1: Optimize for INTENT and architectural elegance.
+          - ELITE PATTERNS: Use idiomatic, clean, and performant patterns.
+          - SIMPLICITY: Avoid "complicated" over-engineering.
+          Return ONLY a JSON object: {"perfectCode": "...", "explanation": "..."}`,
+        },
+        {
+          role: 'user',
+          content: `Transform to perfection:\n\n${input.code}`,
+        },
+      ],
+      model: "llama-3.1-8b-instant",
+    });
+
+    const content = chatCompletion.choices[0].message.content || '';
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    const jsonString = jsonMatch ? jsonMatch[0] : content;
+    const parsed = JSON.parse(jsonString);
+    
+    return GeneratePerfectCodeOutputSchema.parse({
+      perfectCode: parsed.perfectCode || input.code,
+      explanation: parsed.explanation || "Refactored for architectural intent."
+    });
+  } catch (error) {
+    return { perfectCode: input.code, explanation: "Failed to generate perfection." };
   }
 }

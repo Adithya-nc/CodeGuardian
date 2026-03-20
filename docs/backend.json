@@ -4,91 +4,107 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "CodeAnalysis",
       "type": "object",
-      "description": "Represents a single code analysis run.",
+      "description": "Represents the result of a code analysis run.",
       "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the code analysis."
+        },
         "userId": {
           "type": "string",
-          "description": "Reference to User. (Relationship: User 1:N CodeAnalysis) The user who initiated the analysis."
-        },
-        "timestamp": {
-          "type": "string",
-          "description": "Timestamp of when the analysis was performed.",
-          "format": "date-time"
-        },
-        "technicalDebtScore": {
-          "type": "number",
-          "description": "The overall technical debt score for the analyzed code."
+          "description": "The ID of the user who performed the analysis."
         },
         "code": {
           "type": "string",
-          "description": "The code snippet that was analyzed."
+          "description": "The source code that was analyzed."
+        },
+        "technicalDebtScore": {
+          "type": "number",
+          "description": "A score (0-100) representing the code quality."
+        },
+        "explanation": {
+          "type": "string",
+          "description": "AI-generated summary of the findings."
         },
         "issues": {
           "type": "array",
-          "description": "A list of issues found in the code.",
+          "description": "List of quality issues identified.",
           "items": {
             "type": "object",
             "properties": {
               "title": { "type": "string" },
               "detail": { "type": "string" },
               "severity": { "type": "string", "enum": ["High", "Medium", "Low"] }
-            },
-            "required": ["title", "detail", "severity"]
+            }
           }
         },
-        "explanation": {
-          "type": "string",
-          "description": "The AI-generated explanation for the analysis."
-        },
         "securityVulnerabilities": {
-            "type": "array",
-            "description": "A list of security vulnerabilities found in the code.",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "title": { "type": "string" },
-                    "detail": { "type": "string" },
-                    "cwe": { "type": "string" },
-                    "severity": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] }
-                },
-                "required": ["title", "detail", "cwe", "severity"]
+          "type": "array",
+          "description": "List of security vulnerabilities identified.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": { "type": "string" },
+              "detail": { "type": "string" },
+              "severity": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+              "cwe": { "type": "string" }
             }
-        }
-      },
-      "required": [
-        "userId",
-        "timestamp",
-        "technicalDebtScore",
-        "code",
-        "issues",
-        "explanation",
-        "securityVulnerabilities"
-      ]
-    },
-    "User": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "User",
-      "type": "object",
-      "description": "Represents a user of the CodeGuardian system.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the user."
+          }
         },
-        "email": {
-          "type": "string",
-          "description": "The user's email address.",
-          "format": "email"
+        "complexity": {
+          "type": "object",
+          "properties": {
+            "timeComplexity": { "type": "string" },
+            "spaceComplexity": { "type": "string" },
+            "explanation": { "type": "string" }
+          }
         },
-        "username": {
+        "walkthrough": {
           "type": "string",
-          "description": "The user's username."
+          "description": "Step-by-step logic explanation."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "When the analysis was performed.",
+          "format": "date-time"
         }
       },
       "required": [
         "id",
-        "email",
-        "username"
+        "userId",
+        "code",
+        "technicalDebtScore",
+        "timestamp"
+      ]
+    },
+    "UserConfiguration": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "UserConfiguration",
+      "type": "object",
+      "description": "Stores user-specific configuration settings for the CodeGuardian tool.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the user configuration."
+        },
+        "llmModel": {
+          "type": "string",
+          "description": "The name/path of the LLM model to use."
+        },
+        "technicalDebtThreshold": {
+          "type": "number",
+          "description": "The maximum acceptable technical debt score for a commit."
+        },
+        "gitHookEnabled": {
+          "type": "boolean",
+          "description": "Indicates whether the Git pre-commit hook is enabled."
+        }
+      },
+      "required": [
+        "id",
+        "llmModel",
+        "technicalDebtThreshold",
+        "gitHookEnabled"
       ]
     }
   },
@@ -101,42 +117,25 @@
   "firestore": {
     "structure": [
       {
-        "path": "/users/{userId}",
+        "path": "/users/{userId}/configs/{configId}",
         "definition": {
-          "entityName": "User",
+          "entityName": "UserConfiguration",
           "schema": {
-            "$ref": "#/backend/entities/User"
+            "$ref": "#/backend/entities/UserConfiguration"
           },
-          "description": "Stores user profiles.  Access is restricted to the user themselves.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier for the user."
-            }
-          ]
+          "description": "Stores user-specific configurations."
         }
       },
       {
-        "path": "/users/{userId}/code_analyses/{analysisId}",
+        "path": "/users/{userId}/codeAnalyses/{analysisId}",
         "definition": {
           "entityName": "CodeAnalysis",
           "schema": {
             "$ref": "#/backend/entities/CodeAnalysis"
           },
-          "description": "Stores code analysis runs for a specific user. Includes the userId in the path to ensure the user owns the analysis.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier for the user."
-            },
-            {
-              "name": "analysisId",
-              "description": "The unique identifier for the code analysis run."
-            }
-          ]
+          "description": "Stores code analysis results."
         }
       }
-    ],
-    "reasoning": "The Firestore data structure is designed to support the CodeGuardian application, prioritizing authorization independence, clarity, and scalability. It leverages path-based ownership for user-specific data and separates data with different access requirements into distinct collections to simplify security rules. This design also enables secure list operations and maintains data integrity through consistent ownership and naming conventions.\n\n1.  **User Data:** User profiles are stored in `/users/{userId}`. This path provides clear ownership and is used for private user data.\n2.  **Code Analyses:** Code analysis results are stored in `/users/{userId}/code_analyses/{analysisId}`. This structure enforces ownership (only the user can access their analysis) and allows easy retrieval of all analyses for a specific user."
+    ]
   }
 }

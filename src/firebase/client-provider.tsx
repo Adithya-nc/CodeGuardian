@@ -1,20 +1,12 @@
 'use client';
 
-import React, { useMemo, type ReactNode, useEffect } from 'react';
-import { FirebaseProvider, useAuth } from '@/firebase/provider';
+import React, { useMemo, useEffect, type ReactNode } from 'react';
+import { FirebaseProvider } from '@/firebase/provider';
 import { initializeFirebase } from '@/firebase';
-import { initiateAnonymousSignIn } from './non-blocking-login';
+import { initiateAnonymousSignIn } from '@/firebase/non-blocking-login';
 
 interface FirebaseClientProviderProps {
   children: ReactNode;
-}
-
-const AuthInitializer = () => {
-  const auth = useAuth();
-  useEffect(() => {
-    initiateAnonymousSignIn(auth);
-  }, [auth]);
-  return null;
 }
 
 export function FirebaseClientProvider({ children }: FirebaseClientProviderProps) {
@@ -23,13 +15,24 @@ export function FirebaseClientProvider({ children }: FirebaseClientProviderProps
     return initializeFirebase();
   }, []); // Empty dependency array ensures this runs only once on mount
 
+  useEffect(() => {
+    // Automatically sign in anonymously if no user is present
+    const auth = firebaseServices.auth;
+    const unsubscribe = auth.onAuthStateChanged((user) => {
+      if (!user) {
+        initiateAnonymousSignIn(auth);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [firebaseServices.auth]);
+
   return (
     <FirebaseProvider
       firebaseApp={firebaseServices.firebaseApp}
       auth={firebaseServices.auth}
       firestore={firebaseServices.firestore}
     >
-      <AuthInitializer />
       {children}
     </FirebaseProvider>
   );

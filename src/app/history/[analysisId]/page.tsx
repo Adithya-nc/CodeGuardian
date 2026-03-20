@@ -6,7 +6,7 @@ import { useFirebase, useDoc, useMemoFirebase, type WithId } from '@/firebase';
 import { doc, Timestamp } from 'firebase/firestore';
 import { Loader2, AlertCircle } from 'lucide-react';
 import ResultsView from '@/app/analyzer/results/results-view';
-import type { Issue, AnalysisResult, SecurityVulnerability } from '@/lib/types';
+import type { Issue, AnalysisResult, SecurityVulnerability, ComplexityResult } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 
 interface AnalysisDoc {
@@ -16,6 +16,8 @@ interface AnalysisDoc {
     code: string;
     explanation: string;
     securityVulnerabilities: SecurityVulnerability[];
+    complexity?: ComplexityResult;
+    walkthrough?: string;
 }
 
 export default function HistoricAnalysisPage() {
@@ -25,7 +27,7 @@ export default function HistoricAnalysisPage() {
 
     const analysisDocRef = useMemoFirebase(() => {
         if (!user || !firestore || !analysisId) return null;
-        return doc(firestore, `users/${user.uid}/code_analyses/${analysisId}`);
+        return doc(firestore, `users/${user.uid}/codeAnalyses/${analysisId}`);
     }, [user, firestore, analysisId]);
 
     const { data: analysisDoc, isLoading, error } = useDoc<AnalysisDoc>(analysisDocRef);
@@ -75,6 +77,8 @@ export default function HistoricAnalysisPage() {
             issues: analysisDoc.issues,
             explanation: analysisDoc.explanation,
             securityVulnerabilities: analysisDoc.securityVulnerabilities || [],
+            complexity: analysisDoc.complexity,
+            walkthrough: analysisDoc.walkthrough,
         };
 
         return <ResultsView code={analysisDoc.code} analysisResult={analysisResult} isHistoric={true} />

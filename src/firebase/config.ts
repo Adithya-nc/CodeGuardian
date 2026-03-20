@@ -1,8 +1,9 @@
 export const firebaseConfig = {
-  "projectId": "studio-9889403586-e7ca7",
-  "appId": "1:479948205722:web:2063e8b13172fcdff97923",
-  "apiKey": "AIzaSyAW2VmbKH2PEwfKknzH4QDKDS10HJnu6-A",
-  "authDomain": "studio-9889403586-e7ca7.firebaseapp.com",
-  "measurementId": "",
-  "messagingSenderId": "479948205722"
+  apiKey: "AIzaSyBVl9RLri3sDrwvLLBpCZDxf11qcM0GknM",
+  authDomain: "codeguardian-93347.firebaseapp.com",
+  projectId: "codeguardian-93347",
+  storageBucket: "codeguardian-93347.firebasestorage.app",
+  messagingSenderId: "834913403870",
+  appId: "1:834913403870:web:dee1135a68aae0e54c134f",
+  measurementId: "G-2DWYKQDJSS"
 };

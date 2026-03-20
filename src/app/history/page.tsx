@@ -30,7 +30,7 @@ export default function HistoryPage() {
     const analysesQuery = useMemoFirebase(() => {
         if (!user || !firestore) return null;
         return query(
-            collection(firestore, `users/${user.uid}/code_analyses`),
+            collection(firestore, `users/${user.uid}/codeAnalyses`),
             orderBy('timestamp', 'desc')
         );
     }, [user, firestore]);

@@ -1,71 +1,102 @@
-import { Suspense } from 'react';
+
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { codeSchema, type GeneratePerfectCodeOutput } from '@/lib/types';
 import PerfectView from './perfect-view';
-import { Loader2 } from 'lucide-react';
+import { Loader2, AlertTriangle, Home } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { AlertTriangle, Home } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { generatePerfectCode } from '@/ai/flows/generate-perfect-code';
+import { useUser } from '@/firebase';
 
-async function performPerfection(code: string): Promise<GeneratePerfectCodeOutput> {
-    const result = await generatePerfectCode({ code });
-    return result;
-}
+export default function PerfectCodePage() {
+    const searchParams = useSearchParams();
+    const code = searchParams.get('code') || '';
+    const { user, isUserLoading } = useUser();
 
+    const [perfectResult, setPerfectResult] = useState<GeneratePerfectCodeOutput | null>(null);
+    const [isGenerating, setIsGenerating] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
-export default function PerfectCodePage({ searchParams }: { searchParams: { [key: string]: string | string[] | undefined }}) {
-    const code = typeof searchParams.code === 'string' ? searchParams.code : '';
+    useEffect(() => {
+        if (!code || isUserLoading || !user) return;
 
-    const validation = codeSchema.safeParse(code);
+        const validation = codeSchema.safeParse(code);
+        if (!validation.success) {
+            setError("The provided code was not valid. Please go back and try again.");
+            return;
+        }
 
-    if (!validation.success) {
+        const performPerfection = async (validatedCode: string) => {
+            setIsGenerating(true);
+            setError(null);
+            try {
+                const result = await generatePerfectCode({ code: validatedCode });
+                setPerfectResult(result);
+            } catch (err: any) {
+                console.error("Perfection process failed:", err);
+                setError(err.message || "An unexpected error occurred while generating the perfect code.");
+            } finally {
+                setIsGenerating(false);
+            }
+        };
+
+        performPerfection(validation.data);
+    }, [code, user, isUserLoading]);
+
+    if (!code) {
         return (
             <main className="flex-1 p-4 md:p-8">
                 <div className="mx-auto max-w-4xl text-center">
                     <Alert variant="destructive">
                         <AlertTriangle className="h-4 w-4" />
                         <AlertTitle>Invalid Input</AlertTitle>
-                        <AlertDescription>
-                            The provided code was not valid. Please go back and try again.
-                        </AlertDescription>
+                        <AlertDescription>No code was provided for processing.</AlertDescription>
                     </Alert>
                     <Button asChild variant="outline" className="mt-4">
                         <Link href="/analyzer"><Home className="mr-2" /> Go Back to Analyzer</Link>
                     </Button>
                 </div>
             </main>
-        )
+        );
     }
-    
-    return (
-        <main className="flex-1 p-4 md:p-8">
-            <Suspense fallback={<LoadingState />}>
-                {/* @ts-expect-error Async Server Component */}
-                <PerfectCodeResults code={validation.data} />
-            </Suspense>
-        </main>
-    );
-}
 
-async function PerfectCodeResults({ code }: { code: string }) {
-    try {
-        const perfectResult = await performPerfection(code);
-        return <PerfectView originalCode={code} perfectCodeResult={perfectResult} />;
-    } catch (error) {
+    if (isUserLoading || isGenerating) {
         return (
-             <div className="mx-auto max-w-4xl">
+            <main className="flex-1 p-4 md:p-8">
+                <LoadingState />
+            </main>
+        );
+    }
+
+    if (error) {
+        return (
+             <div className="mx-auto max-w-4xl p-8">
                 <Alert variant="destructive">
                     <AlertTriangle className="h-4 w-4" />
                     <AlertTitle>Generation Failed</AlertTitle>
-                    <AlertDescription>
-                        An unexpected error occurred while generating the perfect code. The AI may be unavailable. Please try again.
-                    </AlertDescription>
+                    <AlertDescription>{error}</AlertDescription>
                 </Alert>
+                <div className="mt-4 flex justify-center">
+                    <Button asChild variant="outline">
+                        <Link href="/analyzer">Back to Analyzer</Link>
+                    </Button>
+                </div>
             </div>
         )
     }
+
+    if (!perfectResult) return null;
+
+    return (
+        <main className="flex-1 p-4 md:p-8">
+            <PerfectView originalCode={code} perfectCodeResult={perfectResult} />
+        </main>
+    );
 }
 
 function LoadingState() {
@@ -75,7 +106,7 @@ function LoadingState() {
                 <Loader2 className="h-12 w-12 animate-spin text-primary" />
                 <h2 className="text-xl font-semibold">Crafting Perfection...</h2>
                 <p className="max-w-md text-muted-foreground">
-                    The AI Guardian is rewriting your code to be flawless. This requires intense digital focus. Please wait.
+                    The AI Guardian is using the Firebase AI service to rewrite your code to be flawless.
                 </p>
             </Card>
         </div>

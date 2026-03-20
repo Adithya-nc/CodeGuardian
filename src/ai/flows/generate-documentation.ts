@@ -1,12 +1,11 @@
-
 'use server';
 
-/**
- * @fileOverview An AI agent for generating code documentation using Vertex AI for Firebase.
- */
-
-import { ai } from '@/ai/genkit';
+import { Groq } from 'groq-sdk';
 import { z } from 'zod';
+
+const groq = new Groq({
+  apiKey: process.env.GROQ_API_KEY,
+});
 
 const GenerateDocumentationOutputSchema = z.object({
   documentedCode: z.string(),
@@ -16,34 +15,32 @@ const GenerateDocumentationOutputSchema = z.object({
 export type GenerateDocumentationOutput = z.infer<typeof GenerateDocumentationOutputSchema>;
 
 export async function generateDocumentation(input: { code: string }): Promise<GenerateDocumentationOutput> {
-  const { text } = await ai.generate({
-    model: 'vertexai/gemini-1.5-flash',
-    prompt: `You are an AI specialized in technical writing and software engineering documentation. 
-    Your task is to add professional documentation (JSDoc for JavaScript or TSDoc for TypeScript) to the provided code block.
-    
-    Ensure the documentation includes:
-    1. A clear description of the function or class's purpose.
-    2. Detailed @param tags for all arguments, including their types and descriptions.
-    3. A @returns tag describing the return value and its type.
-    4. @throws tags if the code can throw specific errors.
-    5. @example tags if the logic is complex.
-
-    IMPORTANT: Your response must be a single, valid JSON object matching this structure:
-    {
-      "documentedCode": "The original code with integrated JSDoc/TSDoc comments",
-      "explanation": "A short summary of what documentation was added and why"
-    }
-
-    Code Block:
-    ${input.code}`,
-  });
-
   try {
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON found in response");
-    const parsed = JSON.parse(jsonMatch[0]);
-    return GenerateDocumentationOutputSchema.parse(parsed);
-  } catch (e) {
-    throw new Error("AI failed to generate documentation. The response was not valid JSON.");
+    const chatCompletion = await groq.chat.completions.create({
+      messages: [
+        {
+          role: 'system',
+          content: `Add JSDoc/TSDoc to code. 
+          Return JSON: {"documentedCode": "...", "explanation": "..."}`,
+        },
+        {
+          role: 'user',
+          content: `Document this:\n${input.code}`,
+        },
+      ],
+      model: "llama-3.1-8b-instant",
+    });
+
+    const content = chatCompletion.choices[0].message.content || '';
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    const jsonString = jsonMatch ? jsonMatch[0] : content;
+    const parsed = JSON.parse(jsonString);
+    
+    return GenerateDocumentationOutputSchema.parse({
+      documentedCode: parsed.documentedCode || input.code,
+      explanation: parsed.explanation || "Documentation applied."
+    });
+  } catch (error) {
+    return { documentedCode: input.code, explanation: "Failed to generate docs." };
   }
 }

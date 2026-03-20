@@ -1,12 +1,11 @@
-
 'use server';
 
-/**
- * @fileOverview An AI security expert using Vertex AI for Firebase.
- */
-
-import { ai } from '@/ai/genkit';
+import { Groq } from 'groq-sdk';
 import { z } from 'zod';
+
+const groq = new Groq({
+  apiKey: process.env.GROQ_API_KEY,
+});
 
 const SecurityAnalysisOutputSchema = z.object({
   vulnerabilities: z.array(z.object({
@@ -20,28 +19,31 @@ const SecurityAnalysisOutputSchema = z.object({
 export type SecurityAnalysisOutput = z.infer<typeof SecurityAnalysisOutputSchema>;
 
 export async function securityAnalysis(input: { code: string }): Promise<SecurityAnalysisOutput> {
-  const { text } = await ai.generate({
-    model: 'vertexai/gemini-1.5-flash',
-    prompt: `Perform a deep security audit on the following code. Identify vulnerabilities (SQLi, XSS, insecure dependencies, etc.) and provide corresponding CWE IDs.
-
-    IMPORTANT: Your response must be a single, valid JSON object matching this structure:
-    {
-      "vulnerabilities": [
-        { "title": "string", "detail": "string", "severity": "Critical" | "High" | "Medium" | "Low", "cwe": "string" }
-      ]
-    }
-
-    Code:
-    ${input.code}`,
-  });
-
   try {
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON found in response");
-    const parsed = JSON.parse(jsonMatch[0]);
-    return SecurityAnalysisOutputSchema.parse(parsed);
-  } catch (e) {
-    console.error("Security analysis parse failed:", text);
-    throw new Error("AI failed to generate security analysis.");
+    const chatCompletion = await groq.chat.completions.create({
+      messages: [
+        {
+          role: 'system',
+          content: `Scan code for security flaws (OWASP/CWE). 
+          Respond ONLY with JSON: {"vulnerabilities": [{title, detail, severity, cwe}]}`,
+        },
+        {
+          role: 'user',
+          content: `Analyze security:\n${input.code}`,
+        },
+      ],
+      model: "llama-3.1-8b-instant",
+    });
+
+    const content = chatCompletion.choices[0].message.content || '';
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    const jsonString = jsonMatch ? jsonMatch[0] : content;
+    const parsed = JSON.parse(jsonString);
+    
+    return SecurityAnalysisOutputSchema.parse({
+      vulnerabilities: Array.isArray(parsed.vulnerabilities) ? parsed.vulnerabilities : []
+    });
+  } catch (error) {
+    return { vulnerabilities: [] };
   }
 }
