@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Suspense, useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { codeSchema, type GeneratePerfectCodeOutput } from '@/lib/types';
@@ -14,6 +14,18 @@ import { generatePerfectCode } from '@/ai/flows/generate-perfect-code';
 import { useUser } from '@/firebase';
 
 export default function PerfectCodePage() {
+    return (
+        <Suspense fallback={
+            <main className="flex-1 p-4 md:p-8">
+                <LoadingState />
+            </main>
+        }>
+            <PerfectCodeContent />
+        </Suspense>
+    );
+}
+
+function PerfectCodeContent() {
     const searchParams = useSearchParams();
     const code = searchParams.get('code') || '';
     const { user, isUserLoading } = useUser();

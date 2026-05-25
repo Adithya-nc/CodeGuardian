@@ -16,6 +16,21 @@ import { generateWalkthrough } from '@/ai/flows/generate-walkthrough';
 import { useUser } from '@/firebase';
 
 export default function ResultsPage() {
+    return (
+        <Suspense fallback={
+            <main className="flex-1 p-4 md:p-8">
+                <div className="mx-auto max-w-7xl flex flex-col items-center justify-center gap-4 text-center min-h-[400px]">
+                    <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                    <h2 className="text-xl font-semibold">Loading CodeGuardian...</h2>
+                </div>
+            </main>
+        }>
+            <ResultsContent />
+        </Suspense>
+    );
+}
+
+function ResultsContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const code = searchParams.get('code') || '';

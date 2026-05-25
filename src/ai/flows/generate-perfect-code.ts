@@ -1,11 +1,6 @@
 'use server';
 
-import { Groq } from 'groq-sdk';
 import { z } from 'zod';
-
-const groq = new Groq({
-  apiKey: process.env.GROQ_API_KEY,
-});
 
 const GeneratePerfectCodeOutputSchema = z.object({
   perfectCode: z.string(),
@@ -16,35 +11,16 @@ export type GeneratePerfectCodeOutput = z.infer<typeof GeneratePerfectCodeOutput
 
 export async function generatePerfectCode(input: { code: string }): Promise<GeneratePerfectCodeOutput> {
   try {
-    const chatCompletion = await groq.chat.completions.create({
-      messages: [
-        {
-          role: 'system',
-          content: `You are a Senior Principal Engineer. Rewrite code to its NEAREST TO PERFECT version.
-          GUIDELINES:
-          - NEAREST BUT NOT 1:1: Optimize for INTENT and architectural elegance.
-          - ELITE PATTERNS: Use idiomatic, clean, and performant patterns.
-          - SIMPLICITY: Avoid "complicated" over-engineering.
-          Return ONLY a JSON object: {"perfectCode": "...", "explanation": "..."}`,
-        },
-        {
-          role: 'user',
-          content: `Transform to perfection:\n\n${input.code}`,
-        },
-      ],
-      model: "llama-3.1-8b-instant",
+    const res = await fetch(`${process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000'}/api/generate-perfect-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: input.code }),
     });
-
-    const content = chatCompletion.choices[0].message.content || '';
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    const jsonString = jsonMatch ? jsonMatch[0] : content;
-    const parsed = JSON.parse(jsonString);
-    
-    return GeneratePerfectCodeOutputSchema.parse({
-      perfectCode: parsed.perfectCode || input.code,
-      explanation: parsed.explanation || "Refactored for architectural intent."
-    });
+    if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+    const data = await res.json();
+    return GeneratePerfectCodeOutputSchema.parse(data);
   } catch (error) {
+    console.error("Error in generatePerfectCode:", error);
     return { perfectCode: input.code, explanation: "Failed to generate perfection." };
   }
 }

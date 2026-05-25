@@ -1,11 +1,6 @@
 'use server';
 
-import { Groq } from 'groq-sdk';
 import { z } from 'zod';
-
-const groq = new Groq({
-  apiKey: process.env.GROQ_API_KEY,
-});
 
 const SecurityAnalysisOutputSchema = z.object({
   vulnerabilities: z.array(z.object({
@@ -20,30 +15,16 @@ export type SecurityAnalysisOutput = z.infer<typeof SecurityAnalysisOutputSchema
 
 export async function securityAnalysis(input: { code: string }): Promise<SecurityAnalysisOutput> {
   try {
-    const chatCompletion = await groq.chat.completions.create({
-      messages: [
-        {
-          role: 'system',
-          content: `Scan code for security flaws (OWASP/CWE). 
-          Respond ONLY with JSON: {"vulnerabilities": [{title, detail, severity, cwe}]}`,
-        },
-        {
-          role: 'user',
-          content: `Analyze security:\n${input.code}`,
-        },
-      ],
-      model: "llama-3.1-8b-instant",
+    const res = await fetch(`${process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000'}/api/security-analysis`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: input.code }),
     });
-
-    const content = chatCompletion.choices[0].message.content || '';
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    const jsonString = jsonMatch ? jsonMatch[0] : content;
-    const parsed = JSON.parse(jsonString);
-    
-    return SecurityAnalysisOutputSchema.parse({
-      vulnerabilities: Array.isArray(parsed.vulnerabilities) ? parsed.vulnerabilities : []
-    });
+    if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+    const data = await res.json();
+    return SecurityAnalysisOutputSchema.parse(data);
   } catch (error) {
+    console.error("Error in securityAnalysis:", error);
     return { vulnerabilities: [] };
   }
 }
