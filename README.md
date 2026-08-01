@@ -30,3 +30,33 @@ CodeGuardian is a high-performance, AI-driven engineering suite designed for dee
 2. Select your language and run the **Guardian Scan**.
 3. Explore the multi-tab report for deep insights, refactoring options, and generated tests.
 4. View your progress in the **History** dashboard.
+
+## 🏢 Enterprise Deployment
+
+CodeGuardian is fully containerized and production-ready for enterprise environments. It uses a Next.js 15 frontend and a FastAPI (Python) backend backed by PostgreSQL, Redis, and RQ workers.
+
+### Prerequisites
+- Docker and Docker Compose
+- API Keys for AI models (Groq, Together AI, OpenRouter)
+
+### Deploying with Docker Compose
+
+1. Clone the repository
+2. Create `.env` files for both frontend and backend based on `.env.example`
+3. Run the enterprise production stack:
+
+```bash
+docker-compose -f docker-compose.prod.yml up -d --build
+```
+
+This will spin up:
+- **Frontend**: Port 3000
+- **Backend API**: Port 8000 (Available at `/api`)
+- **PostgreSQL Database**: Port 5432
+- **Redis Cache**: Port 6379
+- **RQ Worker**: Background task processor
+
+### Observability
+- **Health Check**: `/api/health`
+- **Metrics**: `/api/metrics` (CPU, Memory, Disk usage)
+- **OpenAPI Docs**: `/docs` or `/redoc` on the backend server (Port 8000)

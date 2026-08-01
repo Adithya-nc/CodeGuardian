@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { useFirebase, useDoc, useMemoFirebase, type WithId } from '@/firebase';
 import { doc, Timestamp } from 'firebase/firestore';
 import { Loader2, AlertCircle } from 'lucide-react';
-import ResultsView from '@/app/(dashboard)/analyzer/results/results-view';
+import ResultsView from '@/features/analyzer/components/results/results-view';
 import type { Issue, AnalysisResult, SecurityVulnerability, ComplexityResult } from '@/lib/types';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 

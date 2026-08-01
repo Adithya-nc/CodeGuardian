@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { FirebaseClientProvider } from '@/firebase';
+import { GalaxyBackground } from '@/components/ui/three/GalaxyBackground';
+import { CommandPalettePlaceholder } from '@/components/ui/command-palette';
 
 export const metadata: Metadata = {
   title: 'CodeGuardian',
@@ -22,7 +24,9 @@ export default function RootLayout({
       </head>
       <body className="font-body antialiased selection:bg-primary/30 selection:text-primary-foreground">
         <FirebaseClientProvider>
+          <GalaxyBackground />
           {children}
+          <CommandPalettePlaceholder />
           <Toaster />
         </FirebaseClientProvider>
       </body>

@@ -28,8 +28,11 @@ export default function PerfectCodePage() {
 function PerfectCodeContent() {
     const searchParams = useSearchParams();
     const code = searchParams.get('code') || '';
+    const mode = searchParams.get('mode') || 'improve';
+    const preserveStyle = searchParams.get('preserveStyle') === 'true';
     const { user, isUserLoading } = useUser();
 
+    const [excludedFixes, setExcludedFixes] = useState<string[]>([]);
     const [perfectResult, setPerfectResult] = useState<GeneratePerfectCodeOutput | null>(null);
     const [isGenerating, setIsGenerating] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -47,7 +50,12 @@ function PerfectCodeContent() {
             setIsGenerating(true);
             setError(null);
             try {
-                const result = await generatePerfectCode({ code: validatedCode });
+                const result = await generatePerfectCode({ 
+                    code: validatedCode,
+                    optimization_mode: mode,
+                    preserve_style: preserveStyle,
+                    excluded_fixes: excludedFixes
+                });
                 setPerfectResult(result);
             } catch (err: any) {
                 console.error("Perfection process failed:", err);
@@ -58,7 +66,7 @@ function PerfectCodeContent() {
         };
 
         performPerfection(validation.data);
-    }, [code, user, isUserLoading]);
+    }, [code, mode, preserveStyle, excludedFixes, user, isUserLoading]);
 
     if (!code) {
         return (
@@ -106,7 +114,11 @@ function PerfectCodeContent() {
 
     return (
         <main className="flex-1 p-4 md:p-8">
-            <PerfectView originalCode={code} perfectCodeResult={perfectResult} />
+            <PerfectView 
+                originalCode={code} 
+                perfectCodeResult={perfectResult} 
+                onRegenerate={(newExcludedFixes) => setExcludedFixes(newExcludedFixes)} 
+            />
         </main>
     );
 }
