@@ -11,6 +11,8 @@ def detect_language(code: str) -> str:
         return "plaintext"
 
     # Python heuristics
+    if re.search(r"^\s*(?:async )?def\s+\w+\s*\(|^\s*(?:print\(|from \w+ import )", code, re.M):
+        return "python"
     if re.search(r'\bdef \w+\(.*\):', code) or re.search(r'^\s*import \w+', code, re.MULTILINE) and not re.search(r';', code) or re.search(r'^\s*if __name__ == [\'"]__main__[\'"]:', code, re.MULTILINE):
         return "python"
     

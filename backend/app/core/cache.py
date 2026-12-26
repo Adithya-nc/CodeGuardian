@@ -13,17 +13,18 @@ class CacheManager:
     async def connect(self):
         if not self.redis:
             try:
-                self.redis = redis.from_url(settings.REDIS_URL, decode_responses=True)
+                self.redis = redis.from_url(settings.REDIS_URL, decode_responses=True, socket_connect_timeout=2, socket_timeout=2)
                 # Test connection
                 await self.redis.ping()
-                logger.info(f"Connected to Redis cache at {settings.REDIS_URL}")
+                logger.info("Connected to Redis cache")
             except Exception as e:
-                logger.error(f"Failed to connect to Redis: {e}")
-                self.redis = None
+                logger.warning("Redis unavailable (%s), rate limiting disabled", type(e).__name__)
+                await self.close()
 
     async def close(self):
         if self.redis:
-            await self.redis.close()
+            client, self.redis = self.redis, None
+            await client.aclose()
             logger.info("Closed Redis connection")
 
     async def get(self, key: str) -> Optional[Any]:

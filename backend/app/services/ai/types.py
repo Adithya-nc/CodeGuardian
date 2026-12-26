@@ -4,7 +4,6 @@ from typing import Dict, Any, List, Optional
 class AIPayload(BaseModel):
     system_prompt: str
     user_prompt: str
-    model: str
     json_mode: bool = False
     temperature: float = 0.7
     max_tokens: Optional[int] = None

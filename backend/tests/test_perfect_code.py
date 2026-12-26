@@ -33,6 +33,8 @@ def test_generate_perfect_code_invalid_json_fallback(monkeypatch):
 def test_generate_perfect_code_identical_code(monkeypatch):
     from app.services.ai.orchestrator import orchestrator
     async def mock_execute(*args, **kwargs):
+        if kwargs.get("feature") == "analyzer":
+            return AIResponse(content='{"defects":[]}', provider="mock", model="mock", execution_time_ms=0, success=True)
         return AIResponse(content='{"perfectCode": "def foo(): pass", "language": "python"}', provider="mock", model="mock", execution_time_ms=0, success=True)
     monkeypatch.setattr(orchestrator, "execute", mock_execute)
     
@@ -43,6 +45,8 @@ def test_generate_perfect_code_identical_code(monkeypatch):
 def test_generate_perfect_code_missing_fields(monkeypatch):
     from app.services.ai.orchestrator import orchestrator
     async def mock_execute(*args, **kwargs):
+        if kwargs.get("feature") == "analyzer":
+            return AIResponse(content='{"defects":[]}', provider="mock", model="mock", execution_time_ms=0, success=True)
         return AIResponse(content='{"success": true, "perfectCode": "def foo(): pass"}', provider="mock", model="mock", execution_time_ms=0, success=True)
     monkeypatch.setattr(orchestrator, "execute", mock_execute)
     

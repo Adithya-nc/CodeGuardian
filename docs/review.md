@@ -1,0 +1,20 @@
+# Architecture and security review
+
+## Request flow
+
+Next.js server code uses PYTHON_BACKEND_URL to call FastAPI. The factory in backend/app/main.py registers routes, exception handling and middleware. Routes assemble prompts and call the AI orchestrator, which selects providers and limits concurrent requests. The workspace only persists bookmarked reviews in browser storage. Firebase is used by the legacy history archive. Redis supports caching, request limits and RQ jobs.
+
+## Priorities before deployment
+
+1. **Restrict API access.** The token verifier in backend/app/core/security.py is a placeholder. Firebase sign-in alone does not enforce access on FastAPI routes. Require verified identity and ownership checks for private data and jobs, and restrict metrics to operators.
+2. **Isolate infrastructure.** docker-compose.prod.yml contains sample database credentials and publishes database and Redis ports. Supply private credentials, update both connection strings and keep those services on the internal network.
+3. **Control AI costs and data sharing.** The API now initializes Redis during startup. The IP limiter in backend/app/core/middleware.py still allows requests when Redis fails. Restart after restoring Redis if startup failed to connect. Enforce quotas at the gateway and account for shared proxy IPs. Review fallback destinations before processing private code.
+4. **Strengthen release checks.** next.config.ts enforces type checks but skips linting during builds. Run independent checks in CI. Pin tested Python dependency versions and remove tracked Python bytecode in a separate cleanup.
+
+## Verification scope
+
+A clean Python installation passed 83 tests. These include routing checks for the 26 JSON POST endpoints, rejection of oversized and malformed uploads, local diagnostics, repair retries, concurrency limits and simulated provider cooldowns. The routing tests use mocked responses and check contracts, not model accuracy.
+
+The Next.js production build and TypeScript check passed. Browser checks covered source upload, issue filtering, line navigation, theme changes, bookmarks, fixes, diff, apply, test and documentation generation. Live examples used Groq. SambaNova rejected authentication, so successful inference there remains unverified. Firebase persistence, live Redis and queue processing, and the production Compose stack remain unverified.
+
+The review UI replaces the landing page, simulated dashboard, settings and general tools catalog. Older links redirect to the workspace. The legacy API endpoints remain for compatibility. The previous Firebase history is linked from Saved reviews.

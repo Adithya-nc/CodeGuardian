@@ -32,12 +32,12 @@ async def app_exception_handler(request: Request, exc: AppException):
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     errors = exc.errors()
-    logger.warning(f"Validation error on {request.url}: {errors}")
+    logger.warning("Validation error on %s", request.url.path)
     return JSONResponse(
         status_code=422,
         content={
             "success": False,
-            "error": {"code": "VALIDATION_ERROR", "message": "Invalid request parameters.", "details": errors},
+            "error": {"code": "VALIDATION_ERROR", "message": "Invalid request parameters.", "details": [dict(loc=e["loc"], type=e["type"]) for e in errors]},
             "meta": get_meta(request)
         },
     )

@@ -3,6 +3,7 @@ from typing import List, Optional, Dict, Any
 
 # ── Pydantic Schemas ───────────────────────────────────────────────────────────
 class CodeInput(BaseModel):
+    findings: list[str] = []
     code: str
     language: Optional[str] = "auto"
     optimization_mode: Optional[str] = "improve"
@@ -71,7 +72,7 @@ class PerfectCodeOutput(BaseModel):
     performance: MetricDiff
     security: MetricDiff
     qualityScore: int
-    confidenceScore: int = 100
+    confidenceScore: int = 0
     selectedMode: str = ""
     explanation: str
     perfectCode: str

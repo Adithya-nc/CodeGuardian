@@ -1,35 +1,22 @@
-import type { Metadata } from 'next';
-import './globals.css';
-import { Toaster } from '@/components/ui/toaster';
-import { FirebaseClientProvider } from '@/firebase';
-import { GalaxyBackground } from '@/components/ui/three/GalaxyBackground';
-import { CommandPalettePlaceholder } from '@/components/ui/command-palette';
+import type { Metadata } from "next";
+import "@fontsource-variable/inter";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: 'CodeGuardian',
-  description: 'A Hybrid Static-AI System for Algorithmic Optimization and Code Integrity',
+  title: "CodeGuardian · Code review",
+  description:
+    "Review source code, inspect findings and compare proposed fixes.",
 };
 
 export default function RootLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
+}) {
   return (
-    <html lang="en" className="dark">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500&display=swap" rel="stylesheet" />
-      </head>
-      <body className="font-body antialiased selection:bg-primary/30 selection:text-primary-foreground">
-        <FirebaseClientProvider>
-          <GalaxyBackground />
-          {children}
-          <CommandPalettePlaceholder />
-          <Toaster />
-        </FirebaseClientProvider>
-      </body>
+    <html lang="en">
+      <body>{children}</body>
     </html>
   );
 }

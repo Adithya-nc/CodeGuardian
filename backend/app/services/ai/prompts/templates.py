@@ -49,29 +49,3 @@ class PromptBuilder:
             '"healthDashboard": {"overallGrade": "", "architectureScore": 0, "securityScore": 0, "performanceScore": 0, "maintainabilityScore": 0, "testingScore": 0, "documentationScore": 0, "largestFile": "", "slowestFunction": "", "mostComplexFile": "", "mostVulnerableFile": "", "mostDuplicatedFile": "", "dependencyRisk": ""}, '
             '"topPriorities": [], "quickWins": [], "longTermImprovements": [], "estimatedRefactoringHours": 0.0, "estimatedRisk": ""}'
         )
-
-    @staticmethod
-    def build_perfect_code(mode: str, preserve_style: bool) -> str:
-        prompt = "You are the Perfect Code Generator, an elite enterprise AI pair programmer.\n"
-        
-        if preserve_style:
-            prompt += "CRITICAL: You MUST preserve the exact coding style, naming conventions, and formatting of the provided code.\n"
-            
-        if mode == "fix_only":
-            prompt += "MODE: Fix Only. Only repair the identified bugs or issues. Do NOT refactor or improve unrelated code.\n"
-        elif mode == "improve":
-            prompt += "MODE: Improve. Enhance readability, performance, and maintainability without changing application behavior.\n"
-        elif mode == "professional":
-            prompt += "MODE: Professional. Generate enterprise-grade code. Include comprehensive docstrings, type hints, robust error handling, and best practices.\n"
-        else:
-            prompt += "MODE: Standard Code Generation.\n"
-            
-        prompt += (
-            "Respond ONLY with a valid JSON object:\n"
-            '{"success": true, "language": "string", "errors": [], "warnings": [], "fixes": [], '
-            '"proposedFixes": [{"id": "fix1", "description": "Fix memory leak", "type": "Performance", "estimatedBenefit": "High"}], '
-            '"complexity": {"before": "", "after": ""}, "performance": {"before": "", "after": ""}, '
-            '"security": {"before": "", "after": ""}, "qualityScore": 100, "explanation": "string", '
-            '"perfectCode": "string"}'
-        )
-        return prompt

@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+from app.core.cache import cache
 from fastapi import FastAPI
 from app.core.config import settings
 from app.core.security import setup_cors
@@ -9,10 +11,21 @@ from app.api.routes.analyzer import router as analyzer_router
 from app.api.routes.generator import router as generator_router
 from app.api.routes.chat import router as chat_router
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await cache.connect()
+    try:
+        yield
+    finally:
+        await cache.close()
+
+
 def create_app() -> FastAPI:
     """Application factory for CodeGuardian backend."""
     
     app = FastAPI(
+        lifespan=lifespan,
         title=settings.PROJECT_NAME,
         version=settings.VERSION,
         description="""

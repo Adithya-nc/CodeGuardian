@@ -1,62 +1,63 @@
 # CodeGuardian
 
-CodeGuardian is a high-performance, AI-driven engineering suite designed for deep algorithmic analysis, security auditing, and code integrity management. It leverages a hybrid approach of static analysis concepts and large language model reasoning to help developers maintain zero technical debt.
+CodeGuardian reviews one source file at a time. It combines local diagnostics with model suggestions, then checks proposed fixes before you compare or apply them. Only submit code you can share with the configured providers.
 
-## 🚀 Key Features
+## Review a file
 
-- **Code Integrity Analyzer**: Performs multi-dimensional audits including technical debt scoring, algorithmic complexity estimation, and quality issue identification.
-- **Security Vulnerability Scanner**: Scans code for OWASP patterns, CWE-related vulnerabilities, and potential security misconfigurations.
-- **AI Documentation Generator**: Instantly crafts professional JSDoc/TSDoc comments for complex functions and classes.
-- **Intelligent Auto-Refactor**: Automatically rewrites code blocks to improve performance, security, and readability while maintaining functional parity.
-- **Automated Test Generation**: Produces comprehensive unit tests (Jest/Vitest compatible) with edge case coverage.
-- **Logic Walkthroughs**: Provides step-by-step educational explanations of code execution flow.
-- **Interactive Guardian Chat**: A persistent AI architect available to answer specific technical questions about your code snippets.
-- **Analysis History & Persistence**: Saves every analysis report to Firebase, allowing you to track quality improvements over time.
-- **Git Commit Simulator**: A mock pre-commit hook that demonstrates how automated quality gates can protect your repository.
+1. Drop a UTF-8 file into the workspace or paste code and choose the language. The sample starts with illustrative findings. Editing clears the current report.
+2. Select **Analyze code** or press Ctrl/⌘ + Enter. Filter by severity and select a finding to jump to its line.
+3. Choose **Generate fixed code**. Inspect **Show changes**, then copy, download or apply the result. Run your own project tests before merging.
+4. Generate tests or Markdown documentation from the editor. Check test imports against your project structure. Bookmarking saves the source and report in this browser. Delete saved reviews on shared computers.
 
-## 🛠️ Technology Stack
+The workspace accepts up to 32 KiB per file and rejects oversized submissions instead of truncating them. Python uses Ruff for syntax and selected lint rules. JavaScript, JSX, TypeScript, TSX, Java, Go, Rust, C and C++ use Tree-sitter for syntax. JSON uses a strict parser. No uploaded code is executed. These checks cannot establish runtime correctness, resolve project dependencies or replace a compiler and test suite.
 
-- **Framework**: [Next.js 15 (App Router)](https://nextjs.org/)
-- **UI & Styling**: [React 19](https://react.dev/), [Tailwind CSS](https://tailwindcss.com/), and [Shadcn UI](https://ui.shadcn.com/)
-- **AI Inference**: [Groq SDK](https://groq.com/) using the **Llama 3.1 8B** (`llama-3.1-8b-instant`) model.
-- **Backend Services**: [Firebase Firestore](https://firebase.google.com/docs/firestore) for real-time data and [Firebase Auth](https://firebase.google.com/docs/auth) for secure, anonymous user sessions.
-- **Data Visualization**: [Recharts](https://recharts.org/) for debt score analytics.
-- **Icons**: [Lucide React](https://lucide.dev/)
-- **Language**: [TypeScript](https://www.typescriptlang.org/)
+## Run locally
 
-## 🛠️ Getting Started
-
-1. Paste your source code into the **Analyzer** workspace.
-2. Select your language and run the **Guardian Scan**.
-3. Explore the multi-tab report for deep insights, refactoring options, and generated tests.
-4. View your progress in the **History** dashboard.
-
-## 🏢 Enterprise Deployment
-
-CodeGuardian is fully containerized and production-ready for enterprise environments. It uses a Next.js 15 frontend and a FastAPI (Python) backend backed by PostgreSQL, Redis, and RQ workers.
-
-### Prerequisites
-- Docker and Docker Compose
-- API Keys for AI models (Groq, Together AI, OpenRouter)
-
-### Deploying with Docker Compose
-
-1. Clone the repository
-2. Create `.env` files for both frontend and backend based on `.env.example`
-3. Run the enterprise production stack:
+Use Node.js 22 or 24, npm and Python 3.12. From the repository root, start the API in one terminal.
 
 ```bash
-docker-compose -f docker-compose.prod.yml up -d --build
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload
 ```
 
-This will spin up:
-- **Frontend**: Port 3000
-- **Backend API**: Port 8000 (Available at `/api`)
-- **PostgreSQL Database**: Port 5432
-- **Redis Cache**: Port 6379
-- **RQ Worker**: Background task processor
+In a second terminal at the repository root, start the web app.
 
-### Observability
-- **Health Check**: `/api/health`
-- **Metrics**: `/api/metrics` (CPU, Memory, Disk usage)
-- **OpenAPI Docs**: `/docs` or `/redoc` on the backend server (Port 8000)
+```bash
+npm ci
+npm run dev
+```
+
+Open [the workspace](http://localhost:3000) or [API docs](http://127.0.0.1:8000/docs). For a different API address set PYTHON_BACKEND_URL in the root .env.local and restart Next.js.
+
+## Configure AI
+
+Create a private `backend/.env` and restart the backend after editing. Keep provider keys out of the frontend, version control, logs and shared archives.
+
+```dotenv
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-120b
+SAMBANOVA_API_KEY=
+SAMBANOVA_MODEL=gpt-oss-120b
+AI_CONCURRENCY=2
+AI_ENABLE_FALLBACK=true
+AI_REQUEST_TIMEOUT=30
+```
+
+Groq handles analysis and verification first. SambaNova handles generation and chat first. This split follows the operation, so traffic and token counts can differ. Each backend process allows two in-flight calls per provider by default. A busy, unavailable or unconfigured provider can fall back to the other once. Disable fallback to keep each task on its designated provider. Authentication and model failures put that provider on cooldown for five minutes. HTTP 429 pauses calls for the specified retry interval in seconds or one minute by default.
+
+If AI review fails, the workspace explicitly shows local results only. Correction requires successful local checks and a second model review. A failed check can trigger one repair attempt. If verification fails, the service withholds the revision. A fallback may route both stages to the same model. This workflow uses inference and does not train model weights.
+
+- GET /api/health reports API liveness, version and configured Groq model.
+- GET /api/ready returns 200 if any AI key is nonblank and 503 otherwise. It does not check credentials, quotas or network access.
+- GET /api/metrics reports host resource usage. Keep it internal.
+
+## Check changes
+
+Run `npm run typecheck` from the root. In the activated backend environment run `python -m pytest -q tests` from backend. Tests mock AI responses. Use `npm run build` and `npm start` to verify the production frontend.
+
+## Deployment
+
+The Compose files describe additional services including PostgreSQL, Redis and RQ. Set a unique random SECRET_KEY in backend/.env for production. Configure REDIS_URL for jobs and rate limiting. Read the [architecture and security review](docs/review.md) before exposing any service.
