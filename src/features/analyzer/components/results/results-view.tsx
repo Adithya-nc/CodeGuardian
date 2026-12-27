@@ -2,8 +2,8 @@
 
 import { useState, useMemo, type FC, useEffect } from 'react';
 import type { RefactorState, AnalysisResult, SecurityVulnerability, TestGenState, ChatMessage } from '@/lib/types';
-import { AlertTriangle, Bot, CheckCircle, Code, Copy, Diamond, FileCode2, Github, Loader2, Sparkles, Wand2, XCircle, ShieldAlert, Zap, BookOpen, FlaskConical, History as HistoryIcon, ShieldCheck, MessageSquare, Send, Activity, Gauge, GitBranch, Network, CheckCircle2 } from 'lucide-react';
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, PieChart, Pie, Cell, Legend } from 'recharts';
+import { AlertTriangle, Bot, CheckCircle, Code, Copy, Diamond, FileCode2, Github, Loader2, Sparkles, Wand2, XCircle, ShieldAlert, Zap, BookOpen, FlaskConical, History as HistoryIcon, MessageSquare, Send, Activity, Gauge, GitBranch, Network, CheckCircle2 } from 'lucide-react';
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, PieChart, Pie, Cell, Legend } from 'recharts';
 import {
   Accordion,
   AccordionContent,
@@ -197,7 +197,8 @@ export default function ResultsView({ code, analysisResult, isHistoric = false }
                 id: newDocRef.id,
                 userId: user.uid,
                 timestamp: serverTimestamp(),
-                technicalDebtScore: analysisResult.score || 0,
+                technicalDebtScore: analysisResult.score,
+                riskScore: analysisResult.riskScore ?? null,
                 code: code || '',
                 issues: analysisResult.issues || [],
                 explanation: analysisResult.explanation || '',
@@ -391,20 +392,11 @@ export default function ResultsView({ code, analysisResult, isHistoric = false }
                                                </CardTitle>
                                             </CardHeader>
                                             <CardContent className="p-4 relative z-10 h-[300px]">
-                                                <ResponsiveContainer width="100%" height="100%">
-                                                    <RadarChart cx="50%" cy="50%" outerRadius="70%" data={[
-                                                        { subject: 'Security', score: Math.max(0, 100 - (analysisResult.securityVulnerabilities?.length || 0) * 15) },
-                                                        { subject: 'Maintainability', score: Math.max(0, analysisResult.score + 5) },
-                                                        { subject: 'Reliability', score: Math.max(0, analysisResult.score - (analysisResult.issues.filter(i => (i.severity as string) === 'Critical').length * 20)) },
-                                                        { subject: 'Performance', score: analysisResult.complexity?.timeComplexity.includes('1') || analysisResult.complexity?.timeComplexity.includes('log') ? 95 : 70 },
-                                                        { subject: 'Complexity', score: analysisResult.complexity?.spaceComplexity.includes('1') ? 90 : 60 }
-                                                    ]}>
-                                                        <PolarGrid stroke="hsla(var(--muted-foreground), 0.2)" />
-                                                        <PolarAngleAxis dataKey="subject" tick={{ fill: 'hsl(var(--foreground))', fontSize: 10, fontWeight: 'bold' }} />
-                                                        <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
-                                                        <Radar name="Quality" dataKey="score" stroke="hsl(var(--primary))" fill="hsl(var(--primary))" fillOpacity={0.3} style={{ filter: 'drop-shadow(0 0 10px rgba(var(--primary-rgb), 0.5))' }} />
-                                                    </RadarChart>
-                                                </ResponsiveContainer>
+                                                <dl className="space-y-4">
+                                                    <dt>Quality score</dt><dd>{analysisResult.score}/100</dd>
+                                                    <dt>Security risk score</dt>
+                                                    <dd>{analysisResult.riskScore == null ? 'Not recorded' : analysisResult.riskScore + '/100'}</dd>
+                                                </dl>
                                             </CardContent>
                                        </Card>
                                    </TiltCard>
@@ -488,8 +480,8 @@ export default function ResultsView({ code, analysisResult, isHistoric = false }
                                                            <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10 mb-4 shadow-[0_0_30px_rgba(52,211,153,0.2)]">
                                                               <CheckCircle className="h-8 w-8 text-emerald-400" />
                                                            </div>
-                                                           <h3 className="text-lg font-bold">Pristine Code</h3>
-                                                           <p className="text-sm text-muted-foreground mt-1">No quality issues found during analysis.</p>
+                                                           <h3 className="text-lg font-bold">No quality findings recorded</h3>
+                                                           <p className="text-sm text-muted-foreground mt-1">Run tests to verify behavior.</p>
                                                        </div>
                                                    )}
                                                </CardContent>
@@ -530,11 +522,10 @@ export default function ResultsView({ code, analysisResult, isHistoric = false }
                                                </div>
                                            ) : (
                                                <div className="text-center py-16">
-                                                   <div className="inline-flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/10 mb-6 shadow-[0_0_40px_rgba(52,211,153,0.3)]">
-                                                      <ShieldCheck className="h-10 w-10 text-emerald-400" />
-                                                   </div>
-                                                   <h3 className="text-2xl font-bold font-headline text-emerald-400">Secure Architecture</h3>
-                                                   <p className="text-sm text-muted-foreground mt-2 max-w-sm mx-auto">Zero vulnerabilities detected. Your implementation follows security best practices.</p>
+                                                   <h3 className="text-lg font-semibold">No security findings recorded</h3>
+                                                   <p className="text-sm text-muted-foreground mt-2">
+                                                       {analysisResult.riskScore == null ? 'This snapshot does not confirm that security checks ran.' : 'Automated checks can miss problems.'}
+                                                   </p>
                                                </div>
                                            )}
                                        </CardContent>

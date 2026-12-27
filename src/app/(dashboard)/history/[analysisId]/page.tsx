@@ -11,6 +11,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 
 interface AnalysisDoc {
     technicalDebtScore: number;
+    riskScore?: number;
     timestamp: Timestamp;
     issues: Issue[];
     code: string;
@@ -72,7 +73,20 @@ export default function HistoricAnalysisPage() {
             );
         }
 
+        if (!Number.isFinite(analysisDoc.technicalDebtScore) || !Array.isArray(analysisDoc.issues) ||
+            (analysisDoc.technicalDebtScore === 0 && analysisDoc.issues.length === 0)) {
+            return <Card>
+                <CardHeader><CardTitle>Incomplete saved analysis</CardTitle></CardHeader>
+                <CardContent>
+                    <p>This snapshot does not contain a reliable quality result. Review the source again.</p>
+                    <a href="/analyzer" className="underline">Open code review</a>
+                    {analysisDoc.code && <pre className="overflow-auto my-4">{analysisDoc.code}</pre>}
+                </CardContent>
+            </Card>;
+        }
+
         const analysisResult: AnalysisResult = {
+            riskScore: analysisDoc.riskScore,
             score: analysisDoc.technicalDebtScore,
             issues: analysisDoc.issues,
             explanation: analysisDoc.explanation,

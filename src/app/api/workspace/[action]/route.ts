@@ -14,6 +14,7 @@ export async function POST(
   if (
     ![
       "review",
+      "security-analysis",
       "generate-perfect-code",
       "generate-tests",
       "generate-documentation",

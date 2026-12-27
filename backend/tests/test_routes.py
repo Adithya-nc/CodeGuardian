@@ -39,6 +39,8 @@ def test_route(monkeypatch, path, feature):
     output = {
         "issues": [],
         "score": 90,
+        "vulnerabilities": [],
+        "riskScore": 0,
         "lines": ["def test_add():", "    assert 1 + 1 == 2"],
         "framework": "pytest",
         "explanation": "summary",

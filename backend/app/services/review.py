@@ -9,9 +9,19 @@ from app.services.ai.types import AIPayload
 from app.services.checks import EXTENSIONS, LIMIT, Finding, check, language_of
 
 
+class QualityDimensions(BaseModel):
+    reliability: int = Field(ge=0, le=100)
+    maintainability: int = Field(ge=0, le=100)
+    readability: int = Field(ge=0, le=100)
+    performance: int = Field(ge=0, le=100)
+    testability: int = Field(ge=0, le=100)
+
+
 class Review(BaseModel):
     issues: list[Finding]
     score: int = Field(ge=0, le=100)
+    # Optional estimates must never invalidate an otherwise usable issue list.
+    dimensions: object = None
 
 
 class Revision(BaseModel):
@@ -82,7 +92,10 @@ async def review(code, language):
 Inspect every line for concrete syntax, logic, runtime, type, edge case, data loss,
 performance and maintainability problems. Check empty inputs, boundaries, nulls and state.
 Report only problems supported by the source. Explain the failing input and a specific fix.
-Do not repeat supplied diagnostics. Return {"score":integer 0 to 100,"issues":[{"line":1,
+Do not repeat supplied diagnostics. Estimate each quality dimension independently including
+local diagnostics, on a scale of 0 (poor) to 100 (excellent). Return {"score":integer 0 to 100,
+"dimensions":{"reliability":integer,"maintainability":integer,"readability":integer,
+"performance":integer,"testability":integer},"issues":[{"line":1,
 "title":"short heading","detail":"one or two sentences","severity":"High" or "Medium" or "Low"}]}.
 Use one-based source line numbers. Use [] for no additional findings.""",
         {"language": lang, "source": code, "diagnostics": local_text(local)},
@@ -107,7 +120,14 @@ Use one-based source line numbers. Use [] for no additional findings.""",
             elif duplicate in local and finding.detail not in duplicate.detail:
                 duplicate.detail += " · " + finding.detail
     issues.sort(key=lambda i: (("High", "Medium", "Low").index(i.severity), i.line))
+    dimensions = None
+    if report and report.dimensions is not None:
+        try:
+            dimensions = QualityDimensions.model_validate(report.dimensions, strict=True)
+        except ValidationError:
+            pass
     return {
+        "dimensions": dimensions,
         "language": lang,
         "issues": issues,
         "aiReviewed": report is not None,

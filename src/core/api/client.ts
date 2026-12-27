@@ -105,12 +105,21 @@ export async function runFullAnalysis(code: string): Promise<AnalysisResult> {
     generateWalkthrough(code),
   ]);
 
-  const quality = qualityResult.status === 'fulfilled' ? qualityResult.value : { score: 0, issues: [] };
-  const security = securityResult.status === 'fulfilled' ? securityResult.value : { vulnerabilities: [], riskScore: 0 };
+  // Missing assessments cannot be interpreted as a zero-risk report.
+  if (qualityResult.status === 'rejected' || securityResult.status === 'rejected') {
+    throw new Error('Analysis incomplete. Quality and security checks must both finish. Please retry.');
+  }
+  const quality = qualityResult.value;
+  const security = securityResult.value;
+  if (!Array.isArray(quality?.issues) || !Number.isFinite(quality.score) ||
+      !Array.isArray(security?.vulnerabilities) || !Number.isFinite(security.riskScore) ||
+      (quality.score === 0 && quality.issues.length === 0)) {
+    throw new Error('Analysis incomplete. The service returned inconsistent results. Please retry.');
+  }
   const complexity = complexityResult.status === 'fulfilled' ? complexityResult.value : undefined;
   const walkthrough = walkthroughResult.status === 'fulfilled' ? walkthroughResult.value.walkthrough : '';
 
-  let explanation = 'Excellent work! The code appears clean and secure.';
+  let explanation = 'The completed checks returned no findings.';
   if (quality.issues.length > 0 || security.vulnerabilities.length > 0) {
     try {
       const expResult = await generateCodeExplanations(

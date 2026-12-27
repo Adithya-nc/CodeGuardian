@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
 
 # ── Pydantic Schemas ───────────────────────────────────────────────────────────
@@ -105,7 +105,7 @@ class Vulnerability(BaseModel):
 
 class SecurityAnalysisOutput(BaseModel):
     vulnerabilities: List[Vulnerability]
-    riskScore: Optional[int] = 0
+    riskScore: int = Field(ge=0, le=100)
 
 class AnalyzeOutput(BaseModel):
     result: str

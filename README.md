@@ -4,10 +4,13 @@ CodeGuardian reviews one source file at a time. It combines local diagnostics wi
 
 ## Review a file
 
-1. Drop a UTF-8 file into the workspace or paste code and choose the language. The sample starts with illustrative findings. Editing clears the current report.
-2. Select **Analyze code** or press Ctrl/⌘ + Enter. Filter by severity and select a finding to jump to its line.
-3. Choose **Generate fixed code**. Inspect **Show changes**, then copy, download or apply the result. Run your own project tests before merging.
-4. Generate tests or Markdown documentation from the editor. Check test imports against your project structure. Bookmarking saves the source and report in this browser. Delete saved reviews on shared computers.
+Open the Dashboard at `/` for an illustrative report or go straight to `/analyzer` for the editor.
+
+1. Choose **New analysis**. Drop a UTF-8 file into the workspace or paste code and choose the language.
+2. Select **Analyze code** or press Ctrl/⌘ + Enter. The report combines a health score, estimated quality dimensions and issue counts. In local-only mode, AI scores are unavailable. **Run security check** requests a separate assessment.
+3. Filter by severity. Expand a finding to jump to its line in **Deep Analyzer**. Editing clears the current report.
+4. Choose **Perfect Code** and compare changes before applying a revision. Run project tests before merging.
+5. Use the sidebar to generate tests or Markdown documentation. Bookmarking saves the source and report in this browser. Open **History** to restore or remove a saved report. The download button exports report JSON.
 
 The workspace accepts up to 32 KiB per file and rejects oversized submissions instead of truncating them. Python uses Ruff for syntax and selected lint rules. JavaScript, JSX, TypeScript, TSX, Java, Go, Rust, C and C++ use Tree-sitter for syntax. JSON uses a strict parser. No uploaded code is executed. These checks cannot establish runtime correctness, resolve project dependencies or replace a compiler and test suite.
 

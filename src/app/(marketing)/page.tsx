@@ -1,1 +1,4 @@
-export {default} from '@/features/review/workspace';
+import Workspace from "@/features/review/workspace";
+export default function DashboardPage() {
+  return <Workspace />;
+}

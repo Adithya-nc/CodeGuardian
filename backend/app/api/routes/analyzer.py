@@ -18,7 +18,7 @@ from app.services.ai.orchestrator import orchestrator
 from app.services.ai.prompts.templates import PromptBuilder
 from app.services.ai.types import AIPayload
 from app.services.checks import EXTENSIONS, LIMIT
-from app.services.review import review
+from app.services.review import ask, review
 
 router = APIRouter()
 
@@ -122,26 +122,17 @@ async def analyze_complexity(payload: CodeInput):
 
 @router.post("/api/security-analysis", response_model=SecurityAnalysisOutput)
 async def security_analysis(payload: CodeInput):
-    try:
-        payload = AIPayload(
-            system_prompt='Scan code for security flaws (OWASP Top 10, CWE). Respond ONLY with JSON: {"vulnerabilities": [{"title": "string", "detail": "string", "severity": "Critical"|"High"|"Medium"|"Low", "cwe": "string", "recommendation": "string"}], "riskScore": 0-100}',
-            user_prompt=f"Security audit:\n{payload.code}",
-            json_mode=True,
-        )
-        res = await orchestrator.execute(payload, feature="analyzer")
-        parsed = json.loads(res.content) if res.success and res.content else None
-        if parsed is None:
-            raise HTTPException(
-                status_code=500, detail="Failed to parse LLM JSON response"
-            )
-        return {
-            "vulnerabilities": parsed.get("vulnerabilities", []),
-            "riskScore": parsed.get("riskScore", 0),
-        }
-    except HTTPException:
-        raise
-    except Exception:
-        return {"vulnerabilities": [], "riskScore": 0}
+    result = await ask(
+        SecurityAnalysisOutput,
+        'Review code for security issues. Return {"vulnerabilities":[{"title":"string",'
+        '"detail":"string","severity":"High","cwe":"string","recommendation":"string"}],'
+        '"riskScore":0}. Include a risk score from 0 to 100.',
+        {"source": payload.code},
+        "analyzer",
+    )
+    if result is None:
+        raise HTTPException(503, "Security analysis incomplete. Please retry.")
+    return result
 
 
 @router.post("/api/analyze", response_model=AnalyzeOutput)

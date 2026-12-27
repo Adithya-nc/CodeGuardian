@@ -203,3 +203,33 @@ def test_documentation_preserves_source(monkeypatch):
         "/api/generate-documentation", json={"code": "print(1)", "language": "py"}
     )
     assert res.json()["documentedCode"] == "print(1)"
+
+
+@pytest.mark.parametrize("data", [None, {}, {"vulnerabilities": []}, {"riskScore": 0}])
+def test_failed_security_check_never_reports_zero_risk(monkeypatch, data):
+    monkeypatch.setattr(orchestrator, "execute", AsyncMock(return_value=reply(data)))
+    response = client.post("/api/security-analysis", json={"code": "print(1)"})
+    assert response.status_code == 503
+    assert "riskScore" not in response.json()
+
+
+def test_python_findings_survive_provider_failure(monkeypatch):
+    monkeypatch.setattr(orchestrator, "execute", AsyncMock(return_value=reply(None)))
+    code = "import math\nimport os\ndef show(students=[]):\n    print(status)"
+    result = client.post("/api/review", json={"code": code, "language": "py"}).json()
+    assert not result["aiReviewed"] and result["score"] is None
+    assert {item["line"] for item in result["issues"]} == {1, 2, 3, 4}
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_report_dimensions_are_optional(monkeypatch, valid):
+    dimensions = dict.fromkeys(
+        ["reliability", "maintainability", "readability", "performance", "testability"], 88
+    )
+    if not valid:
+        dimensions["performance"] = 123
+    ai = reply({"issues": [], "score": 89, "dimensions": dimensions})
+    monkeypatch.setattr(orchestrator, "execute", AsyncMock(return_value=ai))
+    report = client.post("/api/review", json={"code": "print(1)", "language": "py"}).json()
+    assert report["aiReviewed"]
+    assert report["dimensions"] == (dimensions if valid else None)

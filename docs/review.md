@@ -13,8 +13,8 @@ Next.js server code uses PYTHON_BACKEND_URL to call FastAPI. The factory in back
 
 ## Verification scope
 
-A clean Python installation passed 83 tests. These include routing checks for the 26 JSON POST endpoints, rejection of oversized and malformed uploads, local diagnostics, repair retries, concurrency limits and simulated provider cooldowns. The routing tests use mocked responses and check contracts, not model accuracy.
+A clean Python installation passed 90 tests. These include routing checks for the 26 JSON POST endpoints, rejection of oversized and malformed uploads, local diagnostics, repair retries, concurrency limits and simulated provider cooldowns. The routing tests use mocked responses and check contracts, not model accuracy.
 
 The Next.js production build and TypeScript check passed. Browser checks covered source upload, issue filtering, line navigation, theme changes, bookmarks, fixes, diff, apply, test and documentation generation. Live examples used Groq. SambaNova rejected authentication, so successful inference there remains unverified. Firebase persistence, live Redis and queue processing, and the production Compose stack remain unverified.
 
-The review UI replaces the landing page, simulated dashboard, settings and general tools catalog. Older links redirect to the workspace. The legacy API endpoints remain for compatibility. The previous Firebase history is linked from Saved reviews.
+The dashboard and Deep Analyzer share the same editor state while you switch views. The sample is labeled, and live quality estimates come from the review response. Unavailable dimensions are shown explicitly. The legacy API endpoints remain for compatibility. The previous Firebase history is linked from Saved reviews.
