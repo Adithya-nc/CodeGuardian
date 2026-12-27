@@ -1,5 +1,9 @@
+from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any
+
+from app.schemas.review import LocalChecks
+
 
 # ── Pydantic Schemas ───────────────────────────────────────────────────────────
 class CodeInput(BaseModel):
@@ -62,6 +66,7 @@ class ProposedFix(BaseModel):
     estimatedBenefit: str
 
 class PerfectCodeOutput(BaseModel):
+    localChecks: LocalChecks | None = None
     success: bool
     language: str
     errors: List[ErrorDetail]

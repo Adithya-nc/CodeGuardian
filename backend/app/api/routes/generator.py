@@ -11,7 +11,7 @@ from app.services.ai.orchestrator import orchestrator
 from app.services.ai.prompts.templates import PromptBuilder
 from app.services.ai.types import AIPayload
 from app.services.checks import check, language_of, unwrap_snippet
-from app.services.review import TestFile, ask, inspect_source, repair
+from app.services.review import TestFile, ask, inspect_source, local_cleanup, repair
 
 router = APIRouter()
 
@@ -87,15 +87,28 @@ async def generate_documentation(payload: CodeInput):
     return docs
 
 
+@router.post("/api/local-cleanup", response_model=PerfectCodeOutput)
+async def preview_cleanup(payload: CodeInput):
+    source, language = unwrap_snippet(payload.code, payload.language)
+    payload = payload.model_copy(update={"code": source, "language": language})
+    return revision_output(payload, await local_cleanup(payload))
+
+
 @router.post("/api/generate-perfect-code", response_model=PerfectCodeOutput)
 async def generate_perfect_code(payload: CodeInput):
     source, language = unwrap_snippet(payload.code, payload.language)
     payload = payload.model_copy(update={"code": source, "language": language})
-    revision, note, stage = (
-        await repair(payload) if payload.code.strip() else (None, "Code is empty.", "failed")
+    outcome = (
+        await repair(payload) if payload.code.strip() else (None, "Code is empty.", "failed", None)
     )
+    return revision_output(payload, outcome)
+
+
+def revision_output(payload, outcome):
+    revision, note, stage, comparison = outcome
     metric = {"before": "", "after": ""}
     return PerfectCodeOutput(
+        localChecks=comparison,
         success=revision is not None,
         language=language_of(payload.code, payload.language),
         perfectCode=revision.perfectCode if revision else "",

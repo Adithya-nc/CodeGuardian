@@ -1,10 +1,12 @@
 import asyncio
 import json
 import re
+from collections import Counter
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
+from app.schemas.review import LocalChecks
 from app.services.ai.orchestrator import orchestrator
 from app.services.ai.types import AIPayload
 from app.services.checks import (
@@ -182,12 +184,36 @@ Use one-based source line numbers. Use [] for no additional findings.""",
     )
 
 
+async def scan_source(code, language):
+    lang, local = await inspect_source(code, language)
+    risks = await asyncio.to_thread(python_risks, code) if lang == "python" else []
+    return lang, local, risks
+
+
+def ordered(findings):
+    return sorted(findings, key=lambda i: (SEVERITY_RANK[i.severity], i.line))
+
+
+async def quick_scan(code, language):
+    """Local checks only. Keep this path independent of provider routing."""
+    code, language = unwrap_snippet(code, language)
+    lang, local, risks = await scan_source(code, language)
+    return {
+        "language": lang,
+        "issues": ordered(local + risks),
+        "aiReviewed": False,
+        "localOnly": True,
+        "cleanupAvailable": lang == "python"
+        and await _cleanup_candidate(code, local, risks) is not None,
+        "score": None,
+        "dimensions": None,
+    }
+
+
 async def review(code, language):
     code, language = unwrap_snippet(code, language)
-    lang, local = await inspect_source(code, language)
-    issues = list(local)
-    if lang == "python":
-        issues.extend(await asyncio.to_thread(python_risks, code))
+    lang, local, risks = await scan_source(code, language)
+    issues = local + risks
     warning = None
     try:
         report = await _review_with_ai(code, lang, issues)
@@ -227,7 +253,6 @@ async def review(code, language):
                     duplicate.severity = finding.severity
                 if finding.detail not in duplicate.detail:
                     duplicate.detail += " · " + finding.detail
-    issues.sort(key=lambda i: (SEVERITY_RANK[i.severity], i.line))
     dimensions = None
     if report and report.dimensions is not None:
         try:
@@ -239,7 +264,7 @@ async def review(code, language):
     return {
         "dimensions": dimensions,
         "language": lang,
-        "issues": issues,
+        "issues": ordered(issues),
         "aiReviewed": report is not None,
         "aiWarning": warning,
         "score": min(report.score, max(0, 100 - 15 * len(local))) if report else None,
@@ -250,14 +275,84 @@ def local_text(findings):
     return [f"Line {i.line}: {i.title}" for i in findings[:80]]
 
 
+async def local_cleanup(payload):
+    """Preview a narrow Python edit. Never claim the whole file is fixed."""
+    lang, local, risks = await scan_source(payload.code, payload.language)
+    if lang != "python" or payload.excluded_fixes:
+        return (
+            None,
+            "Cleanup requires a Python file without excluded fixes.",
+            "failed",
+            None,
+        )
+    preview = await _cleanup_candidate(payload.code, local, risks)
+    if not preview:
+        return (
+            None,
+            "No automatic cleanup available. Review the findings manually.",
+            "failed",
+            None,
+        )
+    revision, comparison = preview
+    return (
+        revision,
+        "Partial cleanup only. No AI review was performed.",
+        "cleanup",
+        comparison,
+    )
+
+
+async def _cleanup_candidate(
+    source, local, risks
+) -> tuple[Revision, LocalChecks] | None:
+    # Offer the preview only if the edit is possible and improves the result.
+    # Recompute on request instead of persisting any submitted code.
+    if any(i.detail.startswith("Ruff invalid-syntax") for i in local):
+        candidate = await asyncio.to_thread(repair_syntax, source)
+        note = "Repaired Python syntax locally. Review indentation and control flow."
+    elif any(i.detail.startswith("Ruff F401 ") for i in local):
+        candidate = await asyncio.to_thread(remove_unused_imports, source)
+        note = "Removed unused imports locally. Check for imports with intentional side effects."
+    else:
+        return None
+    if not candidate or candidate == source or len(candidate.encode()) > LIMIT:
+        return None
+    _, remaining, hints = await scan_source(candidate, "python")
+    before, after = local + risks, remaining + hints
+    # Line numbers can move when imports are removed. Check multiplicities.
+    if len(after) >= len(before) or Counter(i.title for i in after) - Counter(
+        i.title for i in before
+    ):
+        return None
+    return (
+        Revision(perfectCode=candidate, explanation=note),
+        LocalChecks(before=len(before), after=ordered(after)),
+    )
+
+
 async def repair(payload):
+    lang, local, risks = await scan_source(payload.code, payload.language)
+    revision, note, stage = await _propose_revision(payload, lang, local, risks)
+    comparison = None
+    if revision:
+        # Both AI and syntax-only candidates have already passed check().
+        # Re-evaluate advisory patterns separately on the exact returned code.
+        after = (
+            await asyncio.to_thread(python_risks, revision.perfectCode)
+            if lang == "python"
+            else []
+        )
+        comparison = LocalChecks(before=len(local) + len(risks), after=ordered(after))
+    return revision, note, stage, comparison
+
+
+async def _propose_revision(payload, lang, local, risks):
     source = payload.code
-    lang, local = await inspect_source(source, payload.language)
     try:
         try:
             # Leave time for the response before the workspace proxy times out.
             revision, note = await asyncio.wait_for(
-                _ai_repair(payload, lang, local), timeout=135
+                _ai_repair(payload, lang, local, risks), timeout=135
             )
         except TimeoutError as exc:
             raise AIUnavailable(
@@ -284,9 +379,8 @@ async def repair(payload):
         return None, str(exc), "failed"
 
 
-async def _ai_repair(payload, lang, local):
+async def _ai_repair(payload, lang, local, risks):
     source = payload.code
-    risks = await asyncio.to_thread(python_risks, source) if lang == "python" else []
     # The UI also sends back local findings. Avoid paying for them twice.
     known = tuple(f"Line {i.line} {i.title} " for i in [*local, *risks])
     additional = [text for text in payload.findings if not text.startswith(known)]

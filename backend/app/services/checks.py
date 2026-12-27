@@ -3,12 +3,11 @@
 import json
 import subprocess
 from importlib import import_module
-from typing import Literal
 
-from pydantic import BaseModel, Field
 from ruff import find_ruff_bin
 from tree_sitter import Language, Parser
 
+from app.schemas.review import Finding
 from app.services.validators import detect_language
 
 EXTENSIONS = {
@@ -25,13 +24,6 @@ EXTENSIONS = {
     "json": "json",
 }
 LIMIT = 32768
-
-
-class Finding(BaseModel):
-    title: str = Field(min_length=1)
-    detail: str = Field(min_length=1)
-    severity: Literal["High", "Medium", "Low"]
-    line: int = Field(ge=1)
 
 
 def language_of(code, language):

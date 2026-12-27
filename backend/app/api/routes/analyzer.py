@@ -18,9 +18,14 @@ from app.services.ai.orchestrator import orchestrator
 from app.services.ai.prompts.templates import PromptBuilder
 from app.services.ai.types import AIPayload
 from app.services.checks import EXTENSIONS, LIMIT, unwrap_snippet
-from app.services.review import ask, review
+from app.services.review import ask, quick_scan, review
 
 router = APIRouter()
+
+
+@router.post("/api/quick-scan")
+async def quick_scan_source(payload: CodeInput):
+    return await quick_scan(payload.code, payload.language)
 
 
 @router.post("/api/review")
