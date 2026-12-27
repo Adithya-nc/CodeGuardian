@@ -41,6 +41,37 @@ def language_of(code, language):
     return EXTENSIONS.get(lang, lang)
 
 
+def unwrap_snippet(code: str, language: str | None, *, require_closing=False):
+    """Accept a single Markdown block, preserving indentation and embedded literals."""
+    original = code, language
+    if len(code.encode()) > LIMIT or not code.lstrip().startswith("```"):
+        return original
+    header, newline, body = code.lstrip().partition("\n")
+    if not newline:
+        return original
+    tag = header[3:].strip().lower()
+    tag = EXTENSIONS.get(tag, {"c++": "cpp"}.get(tag, tag))
+    selected = (language or "auto").lower()
+    if tag and (
+        tag not in EXTENSIONS.values()
+        or (selected != "auto" and tag != EXTENSIONS.get(selected, selected))
+    ):
+        return original
+    lines = body.splitlines(keepends=True)
+    last = len(lines) - 1
+    while last >= 0 and not lines[last].strip():
+        last -= 1
+    if last >= 0 and lines[last].strip() == "```":
+        lines = lines[:last]
+        if lines:
+            lines[-1] = lines[-1].rstrip("\r\n")
+    elif require_closing or not tag:
+        return original
+    if any(line.lstrip().startswith("```") for line in lines):
+        return original
+    return "".join(lines), tag or language
+
+
 def check(code: str, lang: str) -> list[Finding]:
     if lang == "python":
         run = subprocess.run(

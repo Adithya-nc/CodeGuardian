@@ -2,6 +2,9 @@
 
 import ast
 import re
+import subprocess
+
+from ruff import find_ruff_bin
 
 from app.services.checks import LIMIT, check
 
@@ -73,3 +76,34 @@ def repair_syntax(source: str) -> str | None:
                 return candidate
             return None
     return None
+
+
+def remove_unused_imports(candidate: str) -> str:
+    """Apply only Ruff's safe F401 fixes to a proposed revision in memory."""
+    result = subprocess.run(
+        [
+            find_ruff_bin(),
+            "check",
+            "--isolated",
+            "--no-cache",
+            "--fix-only",
+            "--no-unsafe-fixes",
+            "--select",
+            "F401",
+            "-",
+        ],
+        input=candidate.encode(),
+        capture_output=True,
+        check=False,
+        timeout=5,
+    )
+    if result.returncode != 0:
+        return candidate
+    cleaned = result.stdout.decode()
+    # An import-only program could otherwise become an empty file or just comments.
+    if not any(
+        line.strip() and not line.lstrip().startswith("#")
+        for line in cleaned.splitlines()
+    ):
+        return candidate
+    return cleaned

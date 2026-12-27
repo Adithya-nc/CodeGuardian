@@ -35,6 +35,7 @@ import {
   SquareTerminal,
 } from "lucide-react";
 import Editor from "./editor";
+import { unwrapSnippet } from "./source";
 import { languages, example, sample, type Report } from "./sample";
 import { ReportView } from "./report";
 import { Navigation } from "./navigation";
@@ -194,8 +195,9 @@ export default function Workspace({
       const content = new TextDecoder("utf-8", { fatal: true })
         .decode(await f.arrayBuffer())
         .replace(/\r\n?/g, "\n");
-      if (!content.trim() || content.includes("\0")) throw Error();
-      load(content, f.name, extension);
+      const source = unwrapSnippet(content, extension);
+      if (!source.trim() || source.includes("\0")) throw Error();
+      load(source, f.name, extension);
     } catch {
       setError("Choose a nonempty UTF-8 source file.");
     }
@@ -219,6 +221,15 @@ export default function Workspace({
   }
   async function run(task: Task) {
     if (active) return;
+    const source = unwrapSnippet(code, ext);
+    if (!source.trim()) {
+      setError("Add source code inside the Markdown block.");
+      return;
+    }
+    if (source !== code) {
+      reset(source);
+      setVersion((v) => v + 1);
+    }
     setBusy(task);
     setError("");
     setWide(false);
@@ -238,7 +249,7 @@ export default function Workspace({
     }
     try {
       const findings =
-        task === "generate-perfect-code"
+        task === "generate-perfect-code" && source === code
           ? issues
               .slice(0, 80)
               .map((i) =>
@@ -251,7 +262,7 @@ export default function Workspace({
       const res = await fetch("/api/workspace/" + task, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, language: ext, findings }),
+        body: JSON.stringify({ code: source, language: ext, findings }),
       });
       const data = await res.json();
       if (id !== revision.current) return;

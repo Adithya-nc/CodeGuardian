@@ -17,7 +17,7 @@ from app.schemas.schemas import *
 from app.services.ai.orchestrator import orchestrator
 from app.services.ai.prompts.templates import PromptBuilder
 from app.services.ai.types import AIPayload
-from app.services.checks import EXTENSIONS, LIMIT
+from app.services.checks import EXTENSIONS, LIMIT, unwrap_snippet
 from app.services.review import ask, review
 
 router = APIRouter()
@@ -44,6 +44,7 @@ async def analyze_file(
     lang = EXTENSIONS.get(name.rsplit(".", 1)[-1].lower())
     if not lang:
         raise HTTPException(422, "Unsupported file type.")
+    source, lang = unwrap_snippet(source, lang)
     result = await review(source, lang)
     output = dict(
         filename=name,

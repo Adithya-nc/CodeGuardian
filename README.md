@@ -12,6 +12,8 @@ Open the Dashboard at `/` for an illustrative report or go straight to `/analyze
 4. Choose **Perfect Code** and compare changes before applying a revision. Run project tests before merging.
 5. Use the sidebar to generate tests or Markdown documentation. Bookmarking saves the source and report in this browser. Open **History** to restore or remove a saved report. The download button exports report JSON.
 
+You can paste a single Markdown code block into an empty editor or replace the full selection. The editor removes matching Markdown fences before analysis and numbers the lines of the actual source. A language label matching the selected language also works if the closing fence was left out. Paste only one block at a time. Prose, multiple blocks, and mismatched language labels are left for you to edit.
+
 The workspace accepts up to 32 KiB per file and rejects oversized submissions instead of truncating them. Python uses Ruff for syntax, selected lint rules and mutation during iteration. Local Python checks also flag common patterns such as indexing one step too far, unguarded averages and extrema, fixed percentage denominators and inconsistent numeric lists across calls. These are review hints. Check the actual input contract before applying changes. JavaScript, JSX, TypeScript, TSX, Java, Go, Rust, C and C++ use Tree-sitter for syntax. JSON uses a strict parser. No uploaded code is executed. These checks cannot establish runtime correctness, resolve project dependencies or replace a compiler and test suite.
 
 ## Run locally
@@ -54,6 +56,8 @@ Groq handles analysis and verification first. SambaNova handles generation and c
 When AI review is unavailable, the issue list includes the provider error alongside the local checks. After correcting configuration or waiting for a quota reset, use **Retry review**.
 
 ## Troubleshoot Perfect Code
+
+When the only remaining Python diagnostics are unused imports, Perfect Code asks Ruff to remove them using its safe F401 fixes. It runs local checks again and sends the cleaned revision for AI verification. Review the diff for imports with intentional side effects. The original file stays unchanged until you apply a revision.
 
 Perfect Code checks complete model responses against the expected fields. Missing fields and truncated responses trigger the other provider when fallback is enabled. A candidate must pass local checks and AI review. The service can make one further repair attempt when those checks find defects. Both stages may use the same provider. This workflow uses inference and does not train model weights.
 

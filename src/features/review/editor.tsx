@@ -27,6 +27,7 @@ import { rust } from "@codemirror/lang-rust";
 import { go } from "@codemirror/lang-go";
 import { cpp } from "@codemirror/lang-cpp";
 import { json } from "@codemirror/lang-json";
+import { unwrapSnippet } from "./source";
 import type { Finding } from "./sample";
 
 const grammar = {
@@ -106,7 +107,17 @@ export default function Editor({
   }, []);
   useEffect(() => {
     view.current?.dispatch({
-      effects: mode.current.reconfigure(grammar[ext as keyof typeof grammar]()),
+      effects: mode.current.reconfigure([
+        grammar[ext as keyof typeof grammar](),
+        EditorView.clipboardInputFilter.of((text, state) => {
+          const { selection, doc } = state;
+          return selection.ranges.length === 1 &&
+            selection.main.from === 0 &&
+            selection.main.to === doc.length
+            ? unwrapSnippet(text, ext)
+            : text;
+        }),
+      ]),
     });
   }, [ext]);
   useEffect(() => {

@@ -6,8 +6,15 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.services.ai.orchestrator import orchestrator
 from app.services.ai.types import AIPayload
-from app.services.checks import EXTENSIONS, LIMIT, Finding, check, language_of
-from app.services.python_repair import repair_syntax
+from app.services.checks import (
+    EXTENSIONS,
+    LIMIT,
+    Finding,
+    check,
+    language_of,
+    unwrap_snippet,
+)
+from app.services.python_repair import remove_unused_imports, repair_syntax
 from app.services.python_review import (
     AVERAGE,
     EXTREME,
@@ -156,6 +163,7 @@ Use one-based source line numbers. Use [] for no additional findings.""",
 
 
 async def review(code, language):
+    code, language = unwrap_snippet(code, language)
     lang, local = await inspect_source(code, language)
     issues = list(local)
     if lang == "python":
@@ -286,7 +294,7 @@ No markdown fences, placeholders or omissions. If correct, return the original u
             "generator",
             required=True,
         )
-        candidate = revision.perfectCode
+        candidate, _ = unwrap_snippet(revision.perfectCode, lang, require_closing=True)
         if (
             not candidate.strip()
             or len(candidate.encode()) > LIMIT
@@ -295,6 +303,21 @@ No markdown fences, placeholders or omissions. If correct, return the original u
         ):
             return None, "Generated source was empty, oversized or malformed."
         remaining = await asyncio.to_thread(check, candidate, lang)
+        if (
+            lang == "python"
+            and remaining
+            and not payload.excluded_fixes
+            and all(issue.detail.startswith("Ruff F401 ") for issue in remaining)
+        ):
+            cleaned = await asyncio.to_thread(remove_unused_imports, candidate)
+            if cleaned != candidate and len(cleaned.encode()) <= LIMIT:
+                candidate = cleaned
+                remaining = await asyncio.to_thread(check, candidate, lang)
+                revision.explanation += (
+                    " Ruff removed unused imports before verification."
+                )
+        # Return exactly the source checked locally and submitted for verification.
+        revision.perfectCode = candidate
         defects = local_text(remaining)
         if not defects:
             verification = await ask(
