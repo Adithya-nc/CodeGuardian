@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
@@ -23,6 +24,8 @@ from app.services.python_review import (
     PERCENT,
     python_risks,
 )
+
+SEVERITY_RANK = {"High": 0, "Medium": 1, "Low": 2}
 
 
 class QualityDimensions(BaseModel):
@@ -134,7 +137,24 @@ def same_problem(local: Finding, proposed: Finding) -> bool:
             or ("hard" in title and "coded" in title)
         )
     if local.title == MIXED:
-        return "string" in title or "numeric" in title
+        # Separate type mismatches from independent range checks on the same call.
+        words = set(re.findall(r"[a-z]+", title))
+        mixed = {"mixed", "mixing", "inconsistent", "heterogeneous", "mismatched"}
+        numbers = {
+            "numeric",
+            "number",
+            "numbers",
+            "integer",
+            "integers",
+            "int",
+            "float",
+            "sum",
+        }
+        return bool(
+            (words & mixed and words & {"type", "types", "string", "strings"})
+            or (words & {"string", "strings", "str"} and words & numbers)
+            or {"non", "numeric"} <= words
+        )
     if local.detail.startswith("Ruff B006"):
         return "mutable" in title and "default" in title
     return False
@@ -202,9 +222,12 @@ async def review(code, language):
             )
             if duplicate is None:
                 issues.append(finding)
-            elif finding.detail not in duplicate.detail:
-                duplicate.detail += " · " + finding.detail
-    issues.sort(key=lambda i: (("High", "Medium", "Low").index(i.severity), i.line))
+            else:
+                if SEVERITY_RANK[finding.severity] < SEVERITY_RANK[duplicate.severity]:
+                    duplicate.severity = finding.severity
+                if finding.detail not in duplicate.detail:
+                    duplicate.detail += " · " + finding.detail
+    issues.sort(key=lambda i: (SEVERITY_RANK[i.severity], i.line))
     dimensions = None
     if report and report.dimensions is not None:
         try:
@@ -288,6 +311,9 @@ Do not silently drop, clamp or replace invalid values. Report invalid records cl
 let valid examples finish. Check that totals, percentages and rankings use consistent units and
 collection lengths. Derive maximum totals from actual input lengths unless a fixed count is required. Explain any policy assumptions. Preserve intended behavior, public APIs,
 comments and language. Remove unused imports. Define every referenced variable.
+Apply validation consistently across constructors, public methods and normal insertion paths.
+Check container types before iteration. For numeric ranges consider booleans and non-finite values.
+Make comments and docstrings match the actual conversions, return values and exceptions.
 Avoid unrelated rewrites. For a repair retry resolve all supplied unresolved diagnostics.
 No markdown fences, placeholders or omissions. If correct, return the original unchanged.""",
             data,
@@ -327,6 +353,9 @@ Compare original and proposed source. Identify concrete unresolved bugs, omitted
 placeholder bodies, changed contracts or new regressions. Trace the example calls. Check for
 uncaught exceptions, silently discarded or clamped data and incorrect calculations when input length varies.
 Test every supplied risk against the proposed code. Reject unsupported assumptions of a fixed input size.
+Trace conversions before deciding if an example raises. Flag comments that predict the wrong result.
+Check whether constructors or direct method calls bypass validation, including invalid containers,
+booleans and non-finite values where only bounded numbers are allowed.
 Ignore style and speculative concerns.
 Return {"defects":["specific problem"]} with an empty list if none.""",
                 {

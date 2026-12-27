@@ -158,3 +158,40 @@ def test_unique_evidence_aligns_finding_before_merge(monkeypatch):
     duplicate = next(i for i in result["issues"] if i["line"] == 31)
     assert "Assign status." in duplicate["detail"]
     assert "evidence" not in duplicate
+
+
+def test_merge_mixed_types_without_hiding_out_of_range_values(monkeypatch):
+    source = 'values = []\nvalues.append([50, 100])\nvalues.append(["95", 110])'
+    simulate(
+        monkeypatch,
+        {
+            "score": 70,
+            "issues": [
+                {
+                    "line": 3,
+                    "severity": "High",
+                    "title": "Mixed type marks",
+                    "detail": "Adding a number and a string raises TypeError.",
+                },
+                {
+                    "line": 3,
+                    "severity": "Low",
+                    "title": "Mixed-type list",
+                    "detail": "Adding a number and a string raises TypeError.",
+                },
+                {
+                    "line": 3,
+                    "severity": "Medium",
+                    "title": "Numeric value out of range",
+                    "detail": "110 exceeds the maximum.",
+                },
+            ],
+        },
+    )
+    report = client.post("/api/review", json={"language": "py", "code": source}).json()
+    assert [(i["title"], i["severity"]) for i in report["issues"]] == [
+        ("Numeric string mixed with numbers", "High"),
+        ("Numeric value out of range", "Medium"),
+    ]
+    assert report["issues"][0]["detail"].count("raises TypeError") == 1
+    assert "Other calls supply numbers" in report["issues"][0]["detail"]
