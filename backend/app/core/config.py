@@ -3,6 +3,8 @@ from pathlib import Path
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_MODELS = {"groq": "openai/gpt-oss-120b", "sambanova": "gpt-oss-120b"}
+
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "CodeGuardian"
@@ -24,9 +26,9 @@ class Settings(BaseSettings):
     
     # AI Providers
     GROQ_API_KEY: str = ""
-    GROQ_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_MODEL: str = DEFAULT_MODELS["groq"]
     SAMBANOVA_API_KEY: str = ""
-    SAMBANOVA_MODEL: str = "gpt-oss-120b"
+    SAMBANOVA_MODEL: str = DEFAULT_MODELS["sambanova"]
     AI_REQUEST_TIMEOUT: int = Field(30, ge=1, le=120)
     AI_CONCURRENCY: int = Field(2, ge=1, le=16)
     AI_ENABLE_FALLBACK: bool = True

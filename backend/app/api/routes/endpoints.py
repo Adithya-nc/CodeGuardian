@@ -3,13 +3,14 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
+from app.services.ai.orchestrator import orchestrator
 
 router = APIRouter()
 
 
 @router.get("/api/health")
 async def health_check():
-    return {"status": "ok", "version": settings.VERSION, "model": settings.GROQ_MODEL}
+    return {"status": "ok", "version": settings.VERSION, "model": orchestrator.providers["groq"].model}
 
 
 @router.get("/api/ready", responses={503: {"description": "No AI key configured"}})

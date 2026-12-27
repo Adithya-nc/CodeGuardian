@@ -132,3 +132,89 @@ def test_unsupported_or_remaining_defects_are_withheld(code):
 def test_preserve_comments_and_line_endings():
     original = "if '#'  # comment\r\n    print('✓')\r\n"
     assert repair_syntax(original) == original.replace("'  #", "':  #")
+
+
+@pytest.mark.parametrize("status", [400, 404])
+def test_generation_recovers_from_retired_groq_model(providers, status):
+    samba, groq = providers
+    samba._request = AsyncMock(return_value=httpx.Response(401))
+    groq.model = "retired"
+    groq._request = AsyncMock(
+        side_effect=[
+            httpx.Response(status, json={"error": {"code": "model_decommissioned"}}),
+            completion({"perfectCode": FIXED}),
+            completion({"defects": []}),
+        ]
+    )
+    result = generate(BROKEN)
+    assert result["stage"] == "reviewed"
+    assert groq.model == "openai/gpt-oss-120b"
+    assert groq._request.await_args_list[1].kwargs["model"] == groq.model
+    assert groq._request.await_count == 3
+    assert client.get("/api/health").json()["model"] == groq.model
+    samba._request.assert_awaited_once()
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 429, 503])
+def test_no_model_retry_for_other_failures(providers, status):
+    samba, groq = providers
+    samba.key = ""
+    groq.model = "custom"
+    groq._request = AsyncMock(
+        return_value=httpx.Response(status, json={"error": {"code": "other"}})
+    )
+    result = generate("x =")
+    assert result["stage"] == "failed"
+    assert groq.model == "custom"
+    groq._request.assert_awaited_once()
+    if status in (401, 403):
+        assert "Retry in" not in result["reason"]
+
+
+def test_no_model_change_without_fallback(providers, monkeypatch):
+    monkeypatch.setattr(settings, "AI_ENABLE_FALLBACK", False)
+    samba, groq = providers
+    samba.model = "custom"
+    samba._request = AsyncMock(return_value=httpx.Response(404))
+    result = generate("x =")
+    assert result["stage"] == "failed"
+    samba._request.assert_awaited_once()
+    groq._request.assert_not_awaited()
+
+
+@pytest.mark.parametrize("delay, expected", [(1, "reviewed"), (90, "failed")])
+def test_verify_after_quota_reset_without_regenerating(providers, delay, expected):
+    samba, groq = providers
+    samba._request = AsyncMock(return_value=httpx.Response(401))
+    groq._request = AsyncMock(
+        side_effect=[
+            completion({"perfectCode": "x = 1"}),
+            httpx.Response(429, headers={"retry-after": str(delay)}),
+            completion({"defects": []}),
+        ]
+    )
+    result = generate("x =")
+    assert result["stage"] == expected
+    assert groq._request.await_count == (3 if delay == 1 else 2)
+    if delay == 1:
+        assert groq._request.await_args_list[1] == groq._request.await_args_list[2]
+        assert result["perfectCode"] == "x = 1"
+    else:
+        assert not result["perfectCode"]
+    samba._request.assert_awaited_once()
+
+
+def test_generation_waits_once_for_short_cooldown(providers):
+    samba, groq = providers
+    samba.key = ""
+    groq._request = AsyncMock(
+        side_effect=[
+            httpx.Response(429, headers={"retry-after": "1"}),
+            completion({"perfectCode": "x = 1"}),
+            completion({"defects": []}),
+        ]
+    )
+    result = generate("x =")
+    assert result["stage"] == "reviewed"
+    assert groq._request.await_count == 3
+    assert groq._request.await_args_list[0] == groq._request.await_args_list[1]

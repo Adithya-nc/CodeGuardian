@@ -1,10 +1,13 @@
+import asyncio
+import time
+
 from app.core.config import settings
 from app.services.ai.providers.chat import ChatProvider
 from app.services.ai.types import AIPayload, AIResponse
 
 
 class AIProviderManager:
-    """One call per provider at most, with independent per-process load limits."""
+    """Route requests with bounded model recovery and repair retries."""
 
     def __init__(self):
         self.providers = {
@@ -29,10 +32,31 @@ class AIProviderManager:
         if feature in {"generator", "assistant"}:
             routes = routes[::-1]
         failures = []
-        for name in routes if settings.AI_ENABLE_FALLBACK else routes[:1]:
+        if not settings.AI_ENABLE_FALLBACK:
+            routes = routes[:1]
+        for name in routes:
             response = await self.providers[name].generate(payload, failures)
             if response and response.success:
                 return response
+        # Retry just the interrupted repair stage, once, after trying all
+        # allowed providers. Never occupy a concurrency slot while waiting.
+        if payload.wait_for_quota:
+            limited = [
+                provider
+                for name in routes
+                if (provider := self.providers[name]).rate_limited
+                and provider.resume_at > time.monotonic()
+            ]
+            if limited:
+                provider = min(limited, key=lambda p: p.resume_at)
+                delay = max(0, provider.resume_at - time.monotonic())
+                if delay <= 35:
+                    await asyncio.sleep(delay + 1)
+                    retry_errors = []
+                    response = await provider.generate(payload, retry_errors)
+                    if response and response.success:
+                        return response
+                    failures = retry_errors
         return AIResponse(
             content="",
             provider="orchestrator",

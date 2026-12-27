@@ -12,7 +12,7 @@ Open the Dashboard at `/` for an illustrative report or go straight to `/analyze
 4. Choose **Perfect Code** and compare changes before applying a revision. Run project tests before merging.
 5. Use the sidebar to generate tests or Markdown documentation. Bookmarking saves the source and report in this browser. Open **History** to restore or remove a saved report. The download button exports report JSON.
 
-The workspace accepts up to 32 KiB per file and rejects oversized submissions instead of truncating them. Python uses Ruff for syntax and selected lint rules. JavaScript, JSX, TypeScript, TSX, Java, Go, Rust, C and C++ use Tree-sitter for syntax. JSON uses a strict parser. No uploaded code is executed. These checks cannot establish runtime correctness, resolve project dependencies or replace a compiler and test suite.
+The workspace accepts up to 32 KiB per file and rejects oversized submissions instead of truncating them. Python uses Ruff for syntax, selected lint rules and mutation during iteration. Local Python checks also flag common patterns such as indexing one step too far, unguarded averages and extrema, fixed percentage denominators and inconsistent numeric lists across calls. These are review hints. Check the actual input contract before applying changes. JavaScript, JSX, TypeScript, TSX, Java, Go, Rust, C and C++ use Tree-sitter for syntax. JSON uses a strict parser. No uploaded code is executed. These checks cannot establish runtime correctness, resolve project dependencies or replace a compiler and test suite.
 
 ## Run locally
 
@@ -49,7 +49,9 @@ AI_ENABLE_FALLBACK=true
 AI_REQUEST_TIMEOUT=30
 ```
 
-Groq handles analysis and verification first. SambaNova handles generation and chat first. This split follows the operation, so traffic and token counts can differ. Each backend process allows two in-flight calls per provider by default. A busy, unavailable or unconfigured provider can fall back to the other once. Disable fallback to keep each task on its designated provider. Authentication and model failures put that provider on cooldown for five minutes. HTTP 429 pauses calls for the specified retry interval in seconds or one minute by default.
+Groq handles analysis and verification first. SambaNova handles generation and chat first. This split follows the operation, so traffic and token counts can differ. Each backend process allows two in-flight calls per provider by default. A busy, unavailable or unconfigured provider can fall back to the other once. If the configured model is missing or retired, the provider can retry once with its documented default model above. A successful switch lasts until the process restarts. Set `AI_ENABLE_FALLBACK=false` to keep each task on its designated provider and model. Authentication and model failures put that provider on cooldown for five minutes. HTTP 429 pauses calls for the specified retry interval in seconds or one minute by default.
+
+When AI review is unavailable, the issue list includes the provider error alongside the local checks. After correcting configuration or waiting for a quota reset, use **Retry review**.
 
 ## Troubleshoot Perfect Code
 
@@ -61,13 +63,15 @@ Perfect Code checks complete model responses against the expected fields. Missin
 | Python syntax fixed locally (`syntax_only`) | AI was unavailable. Check the indentation and logic. Select **Retry AI review and fixes** to request a full review of the original source. |
 | No revision (`failed`) | Read the reason in the workspace. For an access error, update the named key or model in `backend/.env` and restart the API. For a rate limit, wait for the indicated interval. |
 
+When a rate limit interrupts Perfect Code and no other provider can finish that stage, the server can wait for a short cooldown (up to 35 seconds plus a one-second margin). It retries only the interrupted generation or verification step once. The full repair has a 135-second timeout. Access denials require checking credentials and permissions.
+
 With fallback enabled, one working provider is enough. For example, set `GROQ_API_KEY` and `GROQ_MODEL=openai/gpt-oss-120b` and leave `SAMBANOVA_API_KEY` empty until a working key is available. Put each setting on its own line, without trailing backslashes. A Git pull does not update your private environment file.
 
 If AI generation or verification is unavailable, the Python fallback starts from the original file. It can add missing colons, indent an isolated statement, and close a single-line numeric list assignment. It returns a change only if Python parsing and the configured Ruff checks pass. It never publishes unverified model output. Other languages still require AI for generation.
 
 ## Service checks
 
-- GET /api/health reports API liveness, version and configured Groq model.
+- GET /api/health reports API liveness, version and current Groq model for this process.
 - GET /api/ready returns 200 if any AI key is nonblank and 503 otherwise. It does not check credentials, quotas or network access.
 - GET /api/metrics reports host resource usage. Keep it internal.
 

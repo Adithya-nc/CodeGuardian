@@ -7,7 +7,7 @@ import time
 
 import httpx
 
-from app.core.config import settings
+from app.core.config import DEFAULT_MODELS, settings
 from app.core.logging import logger
 from app.services.ai.types import AIPayload, AIResponse
 
@@ -17,14 +17,49 @@ class ChatProvider:
         self.name = name
         self.url = url
         self.key = key.strip()
-        self.model = model
+        self.model = model.strip() or DEFAULT_MODELS[name]
         self.slots = asyncio.Semaphore(settings.AI_CONCURRENCY)
         self.resume_at = 0.0
         self.cooldown_reason = ""
+        self.retryable = True
+        self.rate_limited = False
 
-    def _pause(self, seconds: int, reason: str):
+    def _pause(self, seconds: int, reason: str, *, retryable=True):
+        self.retryable = retryable
+        self.rate_limited = False
         self.resume_at = time.monotonic() + seconds
         self.cooldown_reason = reason
+
+    @staticmethod
+    def _missing_model(response: httpx.Response) -> bool:
+        if response.status_code == 404:
+            return True
+        if response.status_code != 400:
+            return False
+        try:
+            code = response.json()["error"]["code"]
+        except (ValueError, KeyError, TypeError):
+            return False
+        return code in ("model_not_found", "model_decommissioned")
+
+    async def _request_with_recovery(self, payload: AIPayload):
+        # Keep recovery inside the same concurrency slot and timeout budget.
+        model = self.model
+        response = await self._request(payload)
+        default = DEFAULT_MODELS[self.name]
+        if (
+            settings.AI_ENABLE_FALLBACK
+            and model != default
+            and self._missing_model(response)
+        ):
+            logger.warning(
+                "%s model unavailable, trying the provider default", self.name
+            )
+            model = default
+            response = await self._request(payload, model=default)
+            if response.is_success:
+                self.model = default
+        return response, model
 
     def _http_failure(self, response: httpx.Response) -> str:
         status = response.status_code
@@ -33,11 +68,13 @@ class ChatProvider:
             self._pause(
                 300,
                 f"Access denied. Check {label}_API_KEY and model access, then restart the backend.",
+                retryable=False,
             )
-        elif status == 404:
+        elif self._missing_model(response):
             self._pause(
                 300,
-                f"Model unavailable. Check {label}_MODEL in backend/.env and restart.",
+                f"Model unavailable. Check access to {DEFAULT_MODELS[self.name]} and the {label}_MODEL setting.",
+                retryable=False,
             )
         elif status == 429:
             delay = response.headers.get("retry-after", "").strip()
@@ -45,6 +82,7 @@ class ChatProvider:
                 max(1, int(delay)) if delay.isdecimal() and len(delay) <= 8 else 60
             )
             self._pause(seconds, "Rate limit reached.")
+            self.rate_limited = True
         elif status >= 500:
             self._pause(15, "Service unavailable.")
         elif status == 413:
@@ -60,7 +98,7 @@ class ChatProvider:
         def fail(message: str) -> None:
             if failures is not None:
                 remaining = math.ceil(self.resume_at - time.monotonic())
-                if remaining > 0 and message == self.cooldown_reason:
+                if 0 < remaining and message == self.cooldown_reason and self.retryable:
                     message += f" Retry in {remaining}s."
                 label = "Groq" if self.name == "groq" else "SambaNova"
                 failures.append(f"{label} — {message}")
@@ -76,8 +114,9 @@ class ChatProvider:
         async with self.slots:
             start = time.monotonic()
             try:
-                response = await asyncio.wait_for(
-                    self._request(payload), timeout=settings.AI_REQUEST_TIMEOUT
+                response, model = await asyncio.wait_for(
+                    self._request_with_recovery(payload),
+                    timeout=settings.AI_REQUEST_TIMEOUT,
                 )
                 if not response.is_success:
                     logger.warning(
@@ -95,7 +134,7 @@ class ChatProvider:
                 return AIResponse(
                     content=content,
                     provider=self.name,
-                    model=self.model,
+                    model=model,
                     execution_time_ms=int((time.monotonic() - start) * 1000),
                     success=True,
                 )
@@ -107,9 +146,9 @@ class ChatProvider:
                 logger.warning("%s returned an invalid response", self.name)
                 return fail("Invalid response format. Retry generation.")
 
-    async def _request(self, payload: AIPayload):
+    async def _request(self, payload: AIPayload, *, model: str | None = None):
         body = {
-            "model": self.model,
+            "model": model or self.model,
             "messages": payload.messages
             or [
                 {"role": "system", "content": payload.system_prompt},
@@ -117,6 +156,13 @@ class ChatProvider:
             ],
             "temperature": payload.temperature,
         }
+        # Limit internal reasoning tokens for multi-stage structured reviews.
+        if (
+            self.name == "groq"
+            and body["model"] in ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
+            and payload.response_schema
+        ):
+            body["reasoning_effort"] = "low"
         if payload.max_tokens:
             body["max_tokens"] = payload.max_tokens
         if payload.json_mode:
