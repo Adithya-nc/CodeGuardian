@@ -51,7 +51,21 @@ AI_REQUEST_TIMEOUT=30
 
 Groq handles analysis and verification first. SambaNova handles generation and chat first. This split follows the operation, so traffic and token counts can differ. Each backend process allows two in-flight calls per provider by default. A busy, unavailable or unconfigured provider can fall back to the other once. Disable fallback to keep each task on its designated provider. Authentication and model failures put that provider on cooldown for five minutes. HTTP 429 pauses calls for the specified retry interval in seconds or one minute by default.
 
-If AI review fails, the workspace explicitly shows local results only. Correction requires successful local checks and a second model review. A failed check can trigger one repair attempt. If verification fails, the service withholds the revision. A fallback may route both stages to the same model. This workflow uses inference and does not train model weights.
+## Troubleshoot Perfect Code
+
+Perfect Code checks complete model responses against the expected fields. Missing fields and truncated responses trigger the other provider when fallback is enabled. A candidate must pass local checks and AI review. The service can make one further repair attempt when those checks find defects. Both stages may use the same provider. This workflow uses inference and does not train model weights.
+
+| Result | What to do |
+| --- | --- |
+| Local checks and AI review passed (`reviewed`) | Inspect the diff and run your tests. |
+| Python syntax fixed locally (`syntax_only`) | AI was unavailable. Check the indentation and logic. Select **Retry AI review and fixes** to request a full review of the original source. |
+| No revision (`failed`) | Read the reason in the workspace. For an access error, update the named key or model in `backend/.env` and restart the API. For a rate limit, wait for the indicated interval. |
+
+With fallback enabled, one working provider is enough. For example, set `GROQ_API_KEY` and `GROQ_MODEL=openai/gpt-oss-120b` and leave `SAMBANOVA_API_KEY` empty until a working key is available. Put each setting on its own line, without trailing backslashes. A Git pull does not update your private environment file.
+
+If AI generation or verification is unavailable, the Python fallback starts from the original file. It can add missing colons, indent an isolated statement, and close a single-line numeric list assignment. It returns a change only if Python parsing and the configured Ruff checks pass. It never publishes unverified model output. Other languages still require AI for generation.
+
+## Service checks
 
 - GET /api/health reports API liveness, version and configured Groq model.
 - GET /api/ready returns 200 if any AI key is nonblank and 503 otherwise. It does not check credentials, quotas or network access.

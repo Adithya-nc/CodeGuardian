@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import math
 import time
 
 import httpx
@@ -19,11 +20,59 @@ class ChatProvider:
         self.model = model
         self.slots = asyncio.Semaphore(settings.AI_CONCURRENCY)
         self.resume_at = 0.0
+        self.cooldown_reason = ""
 
-    async def generate(self, payload: AIPayload) -> AIResponse | None:
-        # Fail over immediately when all slots are occupied. No unbounded queue.
-        if not self.key or self.slots.locked() or time.monotonic() < self.resume_at:
-            return None
+    def _pause(self, seconds: int, reason: str):
+        self.resume_at = time.monotonic() + seconds
+        self.cooldown_reason = reason
+
+    def _http_failure(self, response: httpx.Response) -> str:
+        status = response.status_code
+        label = self.name.upper()
+        if status in (401, 403):
+            self._pause(
+                300,
+                f"Access denied. Check {label}_API_KEY and model access, then restart the backend.",
+            )
+        elif status == 404:
+            self._pause(
+                300,
+                f"Model unavailable. Check {label}_MODEL in backend/.env and restart.",
+            )
+        elif status == 429:
+            delay = response.headers.get("retry-after", "").strip()
+            seconds = (
+                max(1, int(delay)) if delay.isdecimal() and len(delay) <= 8 else 60
+            )
+            self._pause(seconds, "Rate limit reached.")
+        elif status >= 500:
+            self._pause(15, "Service unavailable.")
+        elif status == 413:
+            return "Request too large. Try a smaller file."
+        else:
+            return f"Request rejected (HTTP {status}). Check {label}_MODEL or try a smaller file."
+        return self.cooldown_reason
+
+    async def generate(
+        self, payload: AIPayload, failures: list[str] | None = None
+    ) -> AIResponse | None:
+        # Only pass safe, application-defined messages back to this request.
+        def fail(message: str) -> None:
+            if failures is not None:
+                remaining = math.ceil(self.resume_at - time.monotonic())
+                if remaining > 0 and message == self.cooldown_reason:
+                    message += f" Retry in {remaining}s."
+                label = "Groq" if self.name == "groq" else "SambaNova"
+                failures.append(f"{label} — {message}")
+
+        if not self.key:
+            return fail(
+                f"Set {self.name.upper()}_API_KEY in backend/.env and restart the backend."
+            )
+        if time.monotonic() < self.resume_at:
+            return fail(self.cooldown_reason)
+        if self.slots.locked():
+            return fail("All requests are busy. Retry shortly.")
         async with self.slots:
             start = time.monotonic()
             try:
@@ -31,24 +80,18 @@ class ChatProvider:
                     self._request(payload), timeout=settings.AI_REQUEST_TIMEOUT
                 )
                 if not response.is_success:
-                    status = response.status_code
-                    if status in (401, 403, 404):
-                        self.resume_at = time.monotonic() + 300
-                    elif status == 429:
-                        delay = response.headers.get("retry-after", "60")
-                        self.resume_at = time.monotonic() + 60
-                        if delay.isdecimal():
-                            self.resume_at = time.monotonic() + max(1, int(delay))
-                    elif status >= 500:
-                        self.resume_at = time.monotonic() + 15
-                    logger.warning("%s returned HTTP %d", self.name, status)
-                    return None
+                    logger.warning(
+                        "%s returned HTTP %d", self.name, response.status_code
+                    )
+                    return fail(self._http_failure(response))
                 choice = response.json()["choices"][0]
                 content = choice["message"]["content"]
                 if choice.get("finish_reason") != "stop" or not content.strip():
-                    return None
-                if payload.json_mode and not isinstance(json.loads(content), dict):
-                    return None
+                    return fail("Incomplete response. Retry with a smaller file.")
+                if payload.response_schema:
+                    payload.response_schema.model_validate_json(content)
+                elif payload.json_mode and not isinstance(json.loads(content), dict):
+                    return fail("Expected a JSON object. Retry generation.")
                 return AIResponse(
                     content=content,
                     provider=self.name,
@@ -57,11 +100,12 @@ class ChatProvider:
                     success=True,
                 )
             except (TimeoutError, httpx.HTTPError) as exc:
-                self.resume_at = time.monotonic() + 15
+                self._pause(15, "Connection failed or timed out.")
                 logger.warning("%s unavailable (%s)", self.name, type(exc).__name__)
+                return fail(self.cooldown_reason)
             except (ValueError, KeyError, IndexError, TypeError, AttributeError):
                 logger.warning("%s returned an invalid response", self.name)
-            return None
+                return fail("Invalid response format. Retry generation.")
 
     async def _request(self, payload: AIPayload):
         body = {

@@ -13,7 +13,7 @@ Next.js server code uses PYTHON_BACKEND_URL to call FastAPI. The factory in back
 
 ## Verification scope
 
-A clean Python installation passed 90 tests. These include routing checks for the 26 JSON POST endpoints, rejection of oversized and malformed uploads, local diagnostics, repair retries, concurrency limits and simulated provider cooldowns. The routing tests use mocked responses and check contracts, not model accuracy.
+The backend passed 100 tests, including offline Python syntax repair, provider response validation and verification outages. These include routing checks for the 26 JSON POST endpoints, rejection of oversized and malformed uploads, local diagnostics, repair retries, concurrency limits and simulated provider cooldowns. The routing tests use mocked responses and check contracts, not model accuracy.
 
 The Next.js production build and TypeScript check passed. Browser checks covered source upload, issue filtering, line navigation, theme changes, bookmarks, fixes, diff, apply, test and documentation generation. Live examples used Groq. SambaNova rejected authentication, so successful inference there remains unverified. Firebase persistence, live Redis and queue processing, and the production Compose stack remain unverified.
 

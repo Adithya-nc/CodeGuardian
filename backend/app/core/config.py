@@ -1,6 +1,7 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pathlib import Path
+
 from pydantic import Field, model_validator
-from typing import List
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -13,7 +14,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
     
     # CORS
-    BACKEND_CORS_ORIGINS: List[str] = [
+    BACKEND_CORS_ORIGINS: list[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:3001",
@@ -41,13 +42,15 @@ class Settings(BaseSettings):
     
     @model_validator(mode="after")
     def validate_secret_key(self):
-        if self.ENVIRONMENT.strip().lower() == "production":
-            if self.SECRET_KEY.strip() in {"", "CHANGE_THIS_SECRET_KEY"}:
-                raise ValueError("Set a private SECRET_KEY in production")
+        if (
+            self.ENVIRONMENT.strip().lower() == "production"
+            and self.SECRET_KEY.strip() in {"", "CHANGE_THIS_SECRET_KEY"}
+        ):
+            raise ValueError("Set a private SECRET_KEY in production")
         return self
 
     model_config = SettingsConfigDict(
-        env_file=".env", 
+        env_file=Path(__file__).resolve().parents[2] / ".env",
         env_file_encoding="utf-8", 
         case_sensitive=True, 
         extra="ignore"

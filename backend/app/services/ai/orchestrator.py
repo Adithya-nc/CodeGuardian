@@ -28,8 +28,9 @@ class AIProviderManager:
         routes = ("groq", "sambanova")
         if feature in {"generator", "assistant"}:
             routes = routes[::-1]
+        failures = []
         for name in routes if settings.AI_ENABLE_FALLBACK else routes[:1]:
-            response = await self.providers[name].generate(payload)
+            response = await self.providers[name].generate(payload, failures)
             if response and response.success:
                 return response
         return AIResponse(
@@ -38,7 +39,7 @@ class AIProviderManager:
             model="",
             execution_time_ms=0,
             success=False,
-            error="AI unavailable or busy. Try again later.",
+            error=" ".join(failures) or "AI providers are busy. Retry shortly.",
         )
 
 

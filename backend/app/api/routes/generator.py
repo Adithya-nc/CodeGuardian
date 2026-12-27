@@ -90,8 +90,8 @@ async def generate_documentation(payload: CodeInput):
 @router.post("/api/generate-perfect-code", response_model=PerfectCodeOutput)
 async def generate_perfect_code(payload: CodeInput):
 
-    revision, note = (
-        await repair(payload) if payload.code.strip() else (None, "Code is empty.")
+    revision, note, stage = (
+        await repair(payload) if payload.code.strip() else (None, "Code is empty.", "failed")
     )
     metric = {"before": "", "after": ""}
     return PerfectCodeOutput(
@@ -106,7 +106,8 @@ async def generate_perfect_code(payload: CodeInput):
         performance=metric,
         security=metric,
         qualityScore=0,
-        stage="reviewed" if revision else "failed",
+        stage=stage,
+        reason=note if stage != "reviewed" else "",
     )
 
 

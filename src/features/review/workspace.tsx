@@ -48,7 +48,12 @@ type Saved = {
   report: Report;
   time: number;
 };
-type Fix = { perfectCode: string; explanation: string };
+type Fix = {
+  perfectCode: string;
+  explanation: string;
+  stage: "reviewed" | "syntax_only";
+  reason?: string;
+};
 type Task =
   | "security-analysis"
   | "review"
@@ -267,7 +272,11 @@ export default function Workspace({
         setReport((current) => current && { ...current, security: data });
         return;
       } else if (task === "generate-perfect-code") {
-        if (!data.success || !data.perfectCode)
+        if (
+          !data.success ||
+          !data.perfectCode ||
+          !["reviewed", "syntax_only"].includes(data.stage)
+        )
           throw Error(data.explanation || "No verified fix was returned.");
         setFix(data);
         setDiff(preferDiff);
@@ -705,9 +714,23 @@ export default function Workspace({
                   <div className="fixinfo">
                     <strong>
                       <Check />
-                      Local checks and AI review passed
+                      {fix.stage === "syntax_only"
+                        ? "Python syntax fixed locally"
+                        : "Local checks and AI review passed"}
                     </strong>
                     <p>{fix.explanation}</p>
+                    {fix.stage === "syntax_only" && (
+                      <>
+                        <p>{fix.reason}</p>
+                        <button
+                          className="btn"
+                          disabled={active}
+                          onClick={() => run("generate-perfect-code")}
+                        >
+                          Retry AI review and fixes
+                        </button>
+                      </>
+                    )}
                     <p>Run your tests before using this version.</p>
                   </div>
                   <div className="row actions">

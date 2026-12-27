@@ -1,13 +1,15 @@
-from pydantic import BaseModel
-from typing import Dict, Any, List, Optional
+from pydantic import BaseModel, Field
+
 
 class AIPayload(BaseModel):
     system_prompt: str
     user_prompt: str
     json_mode: bool = False
+    response_schema: type[BaseModel] | None = Field(default=None, exclude=True)
     temperature: float = 0.7
-    max_tokens: Optional[int] = None
-    messages: Optional[List[Dict[str, str]]] = None
+    max_tokens: int | None = None
+    messages: list[dict[str, str]] | None = None
+
 
 class AIResponse(BaseModel):
     content: str
@@ -15,4 +17,4 @@ class AIResponse(BaseModel):
     model: str
     execution_time_ms: int
     success: bool
-    error: Optional[str] = None
+    error: str | None = None
