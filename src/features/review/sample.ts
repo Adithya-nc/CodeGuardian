@@ -38,6 +38,7 @@ export type Report = {
   };
   issues: Finding[];
   aiReviewed: boolean;
+  aiWarning?: string;
   sample?: boolean;
 };
 export const example = `# Order processing utilities

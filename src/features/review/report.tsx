@@ -104,6 +104,7 @@ type Props = {
   name: string;
   viewSource: (line?: number) => void;
   security: () => void;
+  retryReview: () => void;
   pending: boolean;
   busy: boolean;
 };
@@ -113,6 +114,7 @@ export function ReportView({
   name,
   viewSource,
   security,
+  retryReview,
   pending,
   busy,
 }: Props) {
@@ -318,6 +320,18 @@ export function ReportView({
             ))}
           </div>
         </div>
+        {localOnly && (
+          <div role="status" className="review-warning">
+            <Info />
+            <div>
+              <strong>Local checks only</strong>
+              <div>{report.aiWarning || "AI review was unavailable."}</div>
+            </div>
+            <button className="btn" disabled={busy} onClick={retryReview}>
+              Retry review
+            </button>
+          </div>
+        )}
         {issues.map((item, i) => {
           if (filter !== "All" && item.severity !== filter) return null;
           const Icon = icons[item.severity],

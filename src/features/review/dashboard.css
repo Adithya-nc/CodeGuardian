@@ -1037,3 +1037,33 @@
     transition: none;
   }
 }
+
+.cg .review-warning {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px clamp(14px, 2vw, 28px);
+  background: var(--wash);
+  color: var(--subink);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--edge);
+}
+.cg .review-warning > svg {
+  width: 18px;
+  color: var(--blue);
+}
+.cg .review-warning strong {
+  color: var(--ink);
+}
+@media (max-width: 650px) {
+  .cg .review-warning {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+  .cg .review-warning button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

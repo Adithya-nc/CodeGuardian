@@ -50,8 +50,11 @@ def check(code: str, lang: str) -> list[Finding]:
                 "--isolated",
                 "--no-cache",
                 "--ignore-noqa",
+                "--preview",
+                "--config",
+                "lint.explicit-preview-rules=true",
                 "--select",
-                "E9,F,B006,B012,B023",
+                "E9,F,B006,B012,B023,B909",
                 "--output-format",
                 "json",
                 "-",
@@ -65,7 +68,7 @@ def check(code: str, lang: str) -> list[Finding]:
             raise RuntimeError("Python parser failed")
         issues = []
         for row in json.loads(run.stdout):
-            rule = row["code"]
+            rule = row.get("code") or row.get("name") or "invalid-syntax"
             severity = "Low" if rule in ("F401", "F841") else "Medium"
             if rule in (
                 "invalid-syntax",
@@ -82,7 +85,12 @@ def check(code: str, lang: str) -> list[Finding]:
                     line=row["location"]["row"],
                     title=row["message"],
                     severity=severity,
-                    detail=f"Ruff {rule} · Column {row['location']['column']}",
+                    detail=f"Ruff {rule} · Column {row['location']['column']}"
+                    + (
+                        " · Modifying the collection during iteration can skip items. Iterate over a copy or build a filtered collection."
+                        if rule == "B909"
+                        else ""
+                    ),
                 )
             )
         return issues

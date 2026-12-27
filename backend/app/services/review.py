@@ -8,6 +8,14 @@ from app.services.ai.orchestrator import orchestrator
 from app.services.ai.types import AIPayload
 from app.services.checks import EXTENSIONS, LIMIT, Finding, check, language_of
 from app.services.python_repair import repair_syntax
+from app.services.python_review import (
+    AVERAGE,
+    EXTREME,
+    INDEX,
+    MIXED,
+    PERCENT,
+    python_risks,
+)
 
 
 class QualityDimensions(BaseModel):
@@ -18,8 +26,14 @@ class QualityDimensions(BaseModel):
     testability: int = Field(ge=0, le=100)
 
 
+class ReviewFinding(Finding):
+    # An exact source quote can resolve model line-counting errors. Keep it
+    # internal so that it is not duplicated in the dashboard or exports.
+    evidence: str | None = Field(default=None, exclude=True)
+
+
 class Review(BaseModel):
-    issues: list[Finding]
+    issues: list[ReviewFinding]
     score: int = Field(ge=0, le=100)
     # Optional estimates must never invalidate an otherwise usable issue list.
     dimensions: object = None
@@ -87,45 +101,98 @@ def same_problem(local: Finding, proposed: Finding) -> bool:
         )
     if local.detail.startswith("Ruff F401"):
         return "unused" in title and "import" in title
+    if local.detail.startswith("Ruff F821"):
+        return "undefined" in title or "not defined" in title or "nameerror" in title
+    if local.detail.startswith("Ruff B909"):
+        return "iterat" in title and any(
+            t in title for t in ("mutat", "modif", "remov")
+        )
+    if local.title == AVERAGE:
+        return "zero" in title and ("div" in title or "average" in title)
+    if local.title == INDEX:
+        return any(
+            t in title
+            for t in ("off-by-one", "off‑by‑one", "out of range", "indexerror")
+        )
+    if local.title == EXTREME:
+        return ("empty" in title or "unprotected" in title) and any(
+            t in title for t in ("min", "max", "valueerror")
+        )
+    if local.title == PERCENT:
+        return (
+            "denominator" in title
+            or "percentage" in title
+            or ("hard" in title and "coded" in title)
+        )
+    if local.title == MIXED:
+        return "string" in title or "numeric" in title
     if local.detail.startswith("Ruff B006"):
         return "mutable" in title and "default" in title
     return False
 
 
-async def review(code, language):
-    lang, local = await inspect_source(code, language)
-    report = await ask(
+async def _review_with_ai(code, lang, local):
+    return await ask(
         Review,
         """
 Inspect every line for concrete syntax, logic, runtime, type, edge case, data loss,
 performance and maintainability problems. Check empty inputs, boundaries, nulls and state.
-Report only problems supported by the source. Explain the failing input and a specific fix.
+Trace example arguments through stored collections, calculations and output. Consider
+inconsistent types, invalid ranges, variable input lengths and missing matches.
+Distinguish requirements shown in code from assumptions. Report only problems supported by the source. Explain the failing input and a specific fix.
 Do not repeat supplied diagnostics. Estimate each quality dimension independently including
 local diagnostics, on a scale of 0 (poor) to 100 (excellent). Return {"score":integer 0 to 100,
 "dimensions":{"reliability":integer,"maintainability":integer,"readability":integer,
 "performance":integer,"testability":integer},"issues":[{"line":1,
+"evidence":"exact single line of original source triggering this finding",
 "title":"short heading","detail":"one or two sentences","severity":"High" or "Medium" or "Low"}]}.
 Use one-based source line numbers. Use [] for no additional findings.""",
         {"language": lang, "source": code, "diagnostics": local_text(local)},
         "analyzer",
+        required=True,
     )
+
+
+async def review(code, language):
+    lang, local = await inspect_source(code, language)
     issues = list(local)
+    if lang == "python":
+        issues.extend(await asyncio.to_thread(python_risks, code))
+    warning = None
+    try:
+        report = await _review_with_ai(code, lang, issues)
+    except AIUnavailable as exc:
+        report = None
+        warning = str(exc)
     if report:
-        line_count = code.count("\n") + 1
+        lines = code.split("\n")
+        locations = {}
+        for number, line in enumerate(lines, 1):
+            key = line.strip()
+            locations[key] = number if key not in locations else None
         for finding in report.issues:
-            if finding.line > line_count:
+            if finding.evidence and (line := locations.get(finding.evidence.strip())):
+                finding.line = line
+            if finding.line > len(lines):
                 continue
             duplicate = next(
                 (
                     current
                     for current in issues
-                    if current.line == finding.line and same_problem(current, finding)
+                    if (
+                        current.line == finding.line
+                        or (
+                            current.detail.startswith("Ruff B909")
+                            and 0 < current.line - finding.line <= 2
+                        )
+                    )
+                    and same_problem(current, finding)
                 ),
                 None,
             )
             if duplicate is None:
                 issues.append(finding)
-            elif duplicate in local and finding.detail not in duplicate.detail:
+            elif finding.detail not in duplicate.detail:
                 duplicate.detail += " · " + finding.detail
     issues.sort(key=lambda i: (("High", "Medium", "Low").index(i.severity), i.line))
     dimensions = None
@@ -141,6 +208,7 @@ Use one-based source line numbers. Use [] for no additional findings.""",
         "language": lang,
         "issues": issues,
         "aiReviewed": report is not None,
+        "aiWarning": warning,
         "score": min(report.score, max(0, 100 - 15 * len(local))) if report else None,
     }
 

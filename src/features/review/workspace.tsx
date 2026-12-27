@@ -502,6 +502,7 @@ export default function Workspace({
               lines={code.split("\n").length}
               viewSource={editor}
               security={() => run("security-analysis")}
+              retryReview={() => run("review")}
               pending={busy === "security-analysis"}
               busy={!!busy}
             />
@@ -634,7 +635,8 @@ export default function Workspace({
                 <>
                   {report && !report.aiReviewed && !report.sample && (
                     <div className="alert">
-                      Local checks only. AI review was unavailable.
+                      Local checks only.{" "}
+                      {report.aiWarning || "AI review was unavailable."}
                     </div>
                   )}
                   {issues.length > 0 ? (
