@@ -4,6 +4,12 @@
 
 Next.js server code uses PYTHON_BACKEND_URL to call FastAPI. The factory in backend/app/main.py registers routes, exception handling and middleware. Routes assemble prompts and call the AI orchestrator, which selects providers and limits concurrent requests. The workspace only persists bookmarked reviews in browser storage. Firebase is used by the legacy history archive. Redis supports caching, request limits and RQ jobs.
 
+### Local diagnostics and revision comparison
+
+The workspace proxy allows `POST /api/quick-scan` and `POST /api/local-cleanup` on FastAPI. Both accept `code` and `language` with the same 32 KiB limit as AI review. Both skip the AI orchestrator. Quick scan checks whether a Python cleanup reduces findings without adding new diagnostic titles or increasing any title’s count. The preview route repeats that check against the submitted source without storing a server-side copy.
+
+Successful cleanup and Perfect Code responses include `localChecks.before` (the original local count) and `localChecks.after` (the findings on the returned source). The editor uses those findings when applying a change, discards stale scores, and keeps one undo snapshot in memory. The browser generates the patch from the displayed source and revision.
+
 ## Priorities before deployment
 
 1. **Restrict API access.** The token verifier in backend/app/core/security.py is a placeholder. Firebase sign-in alone does not enforce access on FastAPI routes. Require verified identity and ownership checks for private data and jobs, and restrict metrics to operators.
@@ -13,8 +19,8 @@ Next.js server code uses PYTHON_BACKEND_URL to call FastAPI. The factory in back
 
 ## Verification scope
 
-The backend passed 132 tests, including duplicate finding detection, Markdown code block handling, unused import cleanup, offline Python syntax repair and runtime warnings, provider response validation, model recovery, quota retries and verification outages. These include routing checks for the 26 JSON POST endpoints, rejection of oversized and malformed uploads, local diagnostics, repair retries, concurrency limits and simulated provider cooldowns. The routing tests use mocked responses and check contracts, not model accuracy.
+The backend passed 152 tests, including duplicate finding detection, Markdown code block handling, unused import cleanup, offline Python syntax repair and runtime warnings, provider response validation, model recovery, quota retries and verification outages. These include routing checks for the 28 JSON POST endpoints, rejection of oversized and malformed uploads, local diagnostics, repair retries, concurrency limits and simulated provider cooldowns. The routing tests use mocked responses to check contracts. Separate tests assert that Quick scan and cleanup make no provider calls.
 
-The Next.js production build and TypeScript check passed. Browser checks covered source upload, issue filtering, line navigation, theme changes, bookmarks, fixes, diff, apply, test and documentation generation. Live examples used Groq. SambaNova rejected authentication, so successful inference there remains unverified. Firebase persistence, live Redis and queue processing, and the production Compose stack remain unverified.
+The Next.js production build and TypeScript check passed. Browser checks covered source upload, Quick scan, text and line search, severity filtering, cleanup preview, patch application, undo, line navigation, theme changes, bookmarks, fixes, diff, apply, test and documentation generation. Live examples used Groq. SambaNova rejected authentication, so successful inference there remains unverified. Firebase persistence, live Redis and queue processing, and the production Compose stack remain unverified.
 
 The dashboard and Deep Analyzer share the same editor state while you switch views. The sample is labeled, and live quality estimates come from the review response. Unavailable dimensions are shown explicitly. The legacy API endpoints remain for compatibility. The previous Firebase history is linked from Saved reviews.

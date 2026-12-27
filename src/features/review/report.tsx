@@ -20,6 +20,7 @@ import {
   FlaskConical,
   LoaderCircle,
 } from "lucide-react";
+import { FindingSearch, matchesFinding } from "./finding-search";
 import { dimensions, type Report } from "./sample";
 
 const levels = ["High", "Medium", "Low"] as const;
@@ -105,6 +106,7 @@ type Props = {
   viewSource: (line?: number) => void;
   security: () => void;
   retryReview: () => void;
+  cleanup: () => void;
   pending: boolean;
   busy: boolean;
 };
@@ -115,43 +117,54 @@ export function ReportView({
   viewSource,
   security,
   retryReview,
+  cleanup,
   pending,
   busy,
 }: Props) {
   const [filter, setFilter] = useState("All");
+  const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<number>();
   const list = useRef<HTMLElement>(null);
   const issues = report.issues,
     total = issues.length;
+  const visible = issues.filter((i) => matchesFinding(i, filter, query));
   const counts = levels.map(
     (level) => issues.filter((i) => i.severity === level).length,
   );
   const localOnly = !report.aiReviewed && !report.sample;
   const score =
     localOnly || (report.score === 0 && !total) ? null : (report.score ?? null);
-  const grade =
-    score == null
-      ? "Score unavailable"
-      : score >= 90
-        ? "Excellent"
-        : score >= 80
-          ? "Good"
-          : score >= 65
-            ? "Fair"
-            : score >= 45
-              ? "Needs work"
-              : "Poor";
-  const summary = localOnly
-    ? "AI review unavailable. Showing local checks only."
-    : !total && score == null
-      ? "Incomplete assessment. Run the analysis again."
-      : counts[0]
-        ? `Start with the ${counts[0] === 1 ? "high-severity issue" : counts[0] + " high-severity issues"}.`
-        : total
-          ? "Review the findings below before merging."
-          : "No issues found in the completed checks.";
+  const grade = report.appliedRevision
+    ? "Revision applied"
+    : report.localOnly
+      ? "Quick scan complete"
+      : score == null
+        ? "Score unavailable"
+        : score >= 90
+          ? "Excellent"
+          : score >= 80
+            ? "Good"
+            : score >= 65
+              ? "Fair"
+              : score >= 45
+                ? "Needs work"
+                : "Poor";
+  const summary = report.appliedRevision
+    ? "Showing local findings for the revised code. Run your tests to verify behavior."
+    : report.localOnly
+      ? "Checked on the server without sending code to AI providers."
+      : localOnly
+        ? "AI review unavailable. Showing local checks only."
+        : !total && score == null
+          ? "Incomplete assessment. Run the analysis again."
+          : counts[0]
+            ? `Start with the ${counts[0] === 1 ? "high-severity issue" : counts[0] + " high-severity issues"}.`
+            : total
+              ? "Review the findings below before merging."
+              : "No issues found in the completed checks.";
   function showLevel(level: string) {
     setFilter(level);
+    setQuery("");
     setExpanded(undefined);
     list.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -235,7 +248,9 @@ export function ReportView({
         ) : (
           <div className="unavailable">
             <Gauge />
-            No dimension scores returned for this review.
+            {report.localOnly
+              ? "Quality scores require an AI review."
+              : "No dimension scores returned for this review."}
           </div>
         )}
       </section>
@@ -305,6 +320,17 @@ export function ReportView({
             <ListChecks />
             Identified issues <b>{total}</b>
           </h2>
+          {total > 0 && (
+            <FindingSearch
+              query={query}
+              change={(value) => {
+                setQuery(value);
+                setExpanded(undefined);
+              }}
+              count={visible.length}
+              total={total}
+            />
+          )}
           <div className="segments" aria-label="Filter by severity">
             {["All", ...levels].map((level) => (
               <button
@@ -324,16 +350,30 @@ export function ReportView({
           <div role="status" className="review-warning">
             <Info />
             <div>
-              <strong>Local checks only</strong>
-              <div>{report.aiWarning || "AI review was unavailable."}</div>
+              <strong>
+                {report.localOnly && !report.appliedRevision
+                  ? "Quick scan"
+                  : "Local checks only"}
+              </strong>
+              <div>
+                {report.localOnly
+                  ? "Run an AI review for additional logic and edge-case checks."
+                  : report.aiWarning || "AI review was unavailable."}
+              </div>
             </div>
-            <button className="btn" disabled={busy} onClick={retryReview}>
-              Retry review
-            </button>
+            <div className="scan-buttons">
+              {report.cleanupAvailable && (
+                <button className="btn" disabled={busy} onClick={cleanup}>
+                  Preview cleanup
+                </button>
+              )}
+              <button className="btn" disabled={busy} onClick={retryReview}>
+                {report.localOnly ? "Run AI review" : "Retry review"}
+              </button>
+            </div>
           </div>
         )}
-        {issues.map((item, i) => {
-          if (filter !== "All" && item.severity !== filter) return null;
+        {visible.map((item, i) => {
           const Icon = icons[item.severity],
             open = expanded === i;
           return (
@@ -365,11 +405,13 @@ export function ReportView({
             </div>
           );
         })}
-        {!issues.some((i) => filter === "All" || i.severity === filter) && (
+        {!visible.length && (
           <div className="unavailable">
-            {total
-              ? "No findings at this severity."
-              : "No findings from completed checks."}
+            {query.trim()
+              ? "No matches. Try another search or severity."
+              : total
+                ? "No findings at this severity."
+                : "No findings from completed checks."}
           </div>
         )}
       </section>

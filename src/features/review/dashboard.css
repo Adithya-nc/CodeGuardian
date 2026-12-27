@@ -1067,3 +1067,123 @@
     justify-self: start;
   }
 }
+
+.cg .finding-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+}
+.cg .finding-search:focus-within {
+  border-color: var(--blue);
+}
+.cg .finding-search input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  outline: none;
+  border: none;
+  background: transparent;
+}
+.cg .finding-search span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.cg .finding-search svg {
+  height: 15px;
+  width: 15px;
+}
+.cg .identified .finding-search {
+  margin-left: auto;
+  width: clamp(220px, 21vw, 320px);
+}
+.cg .findings .finding-search {
+  margin: 0 18px 6px;
+}
+.cg .scan-buttons,
+.cg .change-notice,
+.cg .check-summary {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cg .change-notice {
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  padding: 12px 17px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.cg .change-notice > svg {
+  color: var(--str);
+}
+.cg .change-notice button {
+  margin-left: auto;
+  color: var(--blue);
+}
+.cg .check-summary {
+  color: var(--muted);
+  margin-top: 9px;
+  font-weight: 500;
+}
+.cg .check-summary b {
+  font: 600 14px var(--mono);
+  color: var(--ink);
+}
+.cg .check-summary summary {
+  width: fit-content;
+  height: auto;
+  padding: 3px 5px;
+  color: var(--blue);
+}
+.cg .check-summary details[open] {
+  width: 100%;
+}
+.cg .check-summary details[open] p {
+  overflow-wrap: anywhere;
+}
+.cg .findings .alert {
+  max-height: 22%;
+  overflow: auto;
+}
+@media (max-width: 960px) {
+  .cg .identified .finding-search {
+    width: 100%;
+    order: 3;
+  }
+  .cg .review-warning .scan-buttons {
+    grid-column: 2 / -1;
+  }
+}
+@media (max-width: 540px) {
+  .cg .editor-tools .upload-action span {
+    display: none;
+  }
+  .cg .editor-tools .upload-action {
+    flex: none;
+    width: 40px;
+  }
+  .cg .editor-tools .upload-action svg {
+    display: block !important;
+  }
+  .cg .editor-tools .btn {
+    padding-inline: 6px;
+  }
+  .cg .editor-tools .btn:not(.upload-action) svg {
+    display: none;
+  }
+  .cg .findings .actions {
+    padding: 9px 12px;
+    gap: 9px;
+  }
+}

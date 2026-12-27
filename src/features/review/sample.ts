@@ -38,6 +38,9 @@ export type Report = {
   };
   issues: Finding[];
   aiReviewed: boolean;
+  localOnly?: boolean;
+  appliedRevision?: boolean;
+  cleanupAvailable?: boolean;
   aiWarning?: string;
   sample?: boolean;
 };

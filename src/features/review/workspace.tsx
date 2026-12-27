@@ -1,9 +1,12 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { diffLines } from "diff";
+import { diffLines, createTwoFilesPatch } from "diff";
 import {
   Plus,
+  ScanLine,
+  FileDiff,
+  Undo2,
   Sparkles,
   FileCode2,
   SearchCode,
@@ -34,6 +37,7 @@ import {
   CheckCircle2,
   SquareTerminal,
 } from "lucide-react";
+import { FindingSearch, matchesFinding } from "./finding-search";
 import Editor from "./editor";
 import { unwrapSnippet } from "./source";
 import { languages, example, sample, type Report } from "./sample";
@@ -52,17 +56,22 @@ type Saved = {
 type Fix = {
   perfectCode: string;
   explanation: string;
-  stage: "reviewed" | "syntax_only";
+  stage: "reviewed" | "syntax_only" | "cleanup";
+  localChecks?: { before: number; after: Report["issues"] };
   reason?: string;
 };
 type Task =
   | "security-analysis"
   | "review"
+  | "quick-scan"
+  | "local-cleanup"
   | "generate-perfect-code"
   | "generate-tests"
   | "generate-documentation";
 const labels: Record<Task, string> = {
   review: "Reviewing code",
+  "quick-scan": "Running local checks",
+  "local-cleanup": "Preparing a cleanup preview",
   "security-analysis": "Reviewing security",
   "generate-perfect-code": "Generating and checking fixes",
   "generate-tests": "Writing tests",
@@ -93,6 +102,12 @@ export default function Workspace({
     [name, setName] = useState(demo);
   const [report, setReport] = useState<Report | undefined>(sample),
     [fix, setFix] = useState<Fix>();
+  const [query, setQuery] = useState("");
+  const [undo, setUndo] = useState<{
+    source: string;
+    report?: Report;
+    fix: Fix;
+  }>();
   const [jump, setJump] = useState<{ line: number }>(),
     [version, setVersion] = useState(0);
   const [filter, setFilter] = useState("All"),
@@ -112,6 +127,7 @@ export default function Workspace({
     menu = useRef<HTMLDetailsElement>(null);
   const results = useRef<HTMLElement>(null);
   const issues = report?.issues || [];
+  const visible = issues.filter((i) => matchesFinding(i, filter, query));
   const nonempty = !!code.trim();
   const isLarge = new TextEncoder().encode(code).length > 32768;
   const active = !!busy || !nonempty || isLarge;
@@ -146,7 +162,14 @@ export default function Workspace({
         setWide(false);
         if (menu.current) menu.current.open = false;
       }
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !modal && !active) {
+      if (
+        e.key === "Enter" &&
+        (e.ctrlKey || e.metaKey) &&
+        !modal &&
+        !active &&
+        !dashboard &&
+        !(e.target instanceof HTMLInputElement)
+      ) {
         e.preventDefault();
         void run("review");
       }
@@ -156,6 +179,8 @@ export default function Workspace({
   });
   function reset(text: string, next?: Report) {
     revision.current++;
+    setUndo(undefined);
+    setQuery("");
     setCode(text);
     setError("");
     setReport(next);
@@ -235,14 +260,13 @@ export default function Workspace({
     setWide(false);
     if (menu.current) menu.current.open = false;
     const id = revision.current;
-    if (task === "review") {
+    if (task === "review" || task === "quick-scan") {
       setDashboard(false);
-      setReport(undefined);
-      setFix(undefined);
+      setQuery("");
       setTab("Issues");
       setFilter("All");
     }
-    if (task === "generate-perfect-code") {
+    if (task === "generate-perfect-code" || task === "local-cleanup") {
       setDashboard(false);
       setTab("Fixed code");
       window.scrollTo(0, 0);
@@ -267,9 +291,10 @@ export default function Workspace({
       const data = await res.json();
       if (id !== revision.current) return;
       if (!res.ok) throw Error(data.message);
-      if (task === "review") {
+      if (task === "review" || task === "quick-scan") {
         if (!Array.isArray(data.issues) || typeof data.aiReviewed !== "boolean")
           throw Error("Incomplete review. Please retry.");
+        setFix(undefined);
         setReport(data);
         setDashboard(true);
         window.scrollTo(0, 0);
@@ -282,15 +307,17 @@ export default function Workspace({
           throw Error("Security review unavailable.");
         setReport((current) => current && { ...current, security: data });
         return;
-      } else if (task === "generate-perfect-code") {
+      } else if (task === "generate-perfect-code" || task === "local-cleanup") {
         if (
           !data.success ||
           !data.perfectCode ||
-          !["reviewed", "syntax_only"].includes(data.stage)
+          !(task === "local-cleanup"
+            ? data.stage === "cleanup"
+            : ["reviewed", "syntax_only"].includes(data.stage))
         )
           throw Error(data.explanation || "No verified fix was returned.");
         setFix(data);
-        setDiff(preferDiff);
+        setDiff(task === "local-cleanup" || preferDiff);
       } else {
         const result = task === "generate-tests" ? data.tests : data.readme;
         if (!result?.trim()) throw Error("No output received. Please retry.");
@@ -310,6 +337,42 @@ export default function Workspace({
     }
   }
   const fullName = name.replace(/\.[^.]+$/, "." + ext);
+  function applyFix(fix: Fix) {
+    if (fix.perfectCode === code) return;
+    load(fix.perfectCode, fullName, ext);
+    setUndo({ source: code, report, fix });
+    if (fix.localChecks) {
+      setReport({
+        issues: fix.localChecks.after,
+        aiReviewed: false,
+        localOnly: true,
+        appliedRevision: true,
+      });
+    }
+  }
+  function undoFix() {
+    if (!undo) return;
+    load(undo.source, fullName, ext);
+    setReport(undo.report);
+    setFix(undo.fix);
+    setToast("Original source restored");
+  }
+  function savePatch(fix: Fix) {
+    // Restrict patch paths to one file in the current directory.
+    const basename = fullName.replace(/[^a-zA-Z0-9_.-]/g, "_");
+    const patch = createTwoFilesPatch(
+      "a/" + basename,
+      "b/" + basename,
+      code,
+      fix.perfectCode,
+      undefined,
+      undefined,
+      { timeout: 500 },
+    );
+    if (patch) download(basename + ".patch", patch);
+    else
+      setError("Patch creation timed out. Download the revised file instead.");
+  }
   function toggleTheme() {
     setDark(!dark);
     try {
@@ -324,7 +387,7 @@ export default function Workspace({
     window.scrollTo(0, 0);
   }
   function perfect() {
-    if (fix) {
+    if (fix && fix.stage !== "cleanup") {
       setDashboard(false);
       setWide(false);
       setTab("Fixed code");
@@ -463,7 +526,9 @@ export default function Workspace({
                   onClick={perfect}
                 >
                   <Sparkles />
-                  {fix ? "View fixed code" : "Perfect Code"}
+                  {fix && fix.stage !== "cleanup"
+                    ? "View fixed code"
+                    : "Perfect Code"}
                 </button>
               ) : (
                 <button
@@ -477,10 +542,24 @@ export default function Workspace({
               )}
             </div>
           ) : (
-            <div className="intro-actions row">
-              <button className="btn" onClick={() => file.current?.click()}>
+            <div className="intro-actions editor-tools row">
+              <button
+                className="btn upload-action"
+                title="Upload file"
+                aria-label="Upload file"
+                onClick={() => file.current?.click()}
+              >
                 <Upload />
-                Upload file
+                <span>Upload file</span>
+              </button>
+              <button
+                className="btn"
+                disabled={active}
+                onClick={() => run("quick-scan")}
+                title="Run server checks without sending source to AI providers"
+              >
+                <ScanLine />
+                Quick scan
               </button>
               <button
                 className="btn primary"
@@ -493,6 +572,16 @@ export default function Workspace({
             </div>
           )}
         </div>
+        {undo && (
+          <div className="change-notice" role="status">
+            <Check />
+            Changes applied to the editor
+            <button onClick={undoFix} disabled={!!busy}>
+              <Undo2 />
+              Undo changes
+            </button>
+          </div>
+        )}
         {(error || isLarge) && (
           <div className="alert row" role="alert">
             <CircleAlert />
@@ -514,6 +603,7 @@ export default function Workspace({
               viewSource={editor}
               security={() => run("security-analysis")}
               retryReview={() => run("review")}
+              cleanup={() => run("local-cleanup")}
               pending={busy === "security-analysis"}
               busy={!!busy}
             />
@@ -646,8 +736,9 @@ export default function Workspace({
                 <>
                   {report && !report.aiReviewed && !report.sample && (
                     <div className="alert">
-                      Local checks only.{" "}
-                      {report.aiWarning || "AI review was unavailable."}
+                      {report.localOnly
+                        ? "Local checks only. Analyze code for AI review."
+                        : report.aiWarning || "AI review was unavailable."}
                     </div>
                   )}
                   {issues.length > 0 ? (
@@ -668,10 +759,14 @@ export default function Workspace({
                           </button>
                         ))}
                       </div>
+                      <FindingSearch
+                        query={query}
+                        change={setQuery}
+                        count={visible.length}
+                        total={issues.length}
+                      />
                       <div className="issue-list">
-                        {issues.map((issue, index) => {
-                          if (filter !== "All" && filter !== issue.severity)
-                            return null;
+                        {visible.map((issue, index) => {
                           const Icon = symbols[issue.severity];
                           return (
                             <button
@@ -694,10 +789,9 @@ export default function Workspace({
                             </button>
                           );
                         })}
-                        {filter !== "All" &&
-                          !issues.some((i) => i.severity === filter) && (
-                            <p>No issues at this severity.</p>
-                          )}
+                        {!visible.length && (
+                          <p>No matches. Try another search or severity.</p>
+                        )}
                       </div>
                     </>
                   ) : (
@@ -727,10 +821,30 @@ export default function Workspace({
                   <div className="fixinfo">
                     <strong>
                       <Check />
-                      {fix.stage === "syntax_only"
-                        ? "Python syntax fixed locally"
-                        : "Local checks and AI review passed"}
+                      {fix.stage === "cleanup"
+                        ? "Python cleanup preview"
+                        : fix.stage === "syntax_only"
+                          ? "Python syntax fixed locally"
+                          : "Syntax checks and AI review passed"}
                     </strong>
+                    {fix.localChecks && (
+                      <div className="check-summary">
+                        <span>Local findings</span>
+                        <b>{fix.localChecks.before}</b>
+                        <ArrowRight />
+                        <b>{fix.localChecks.after.length}</b>
+                        {fix.localChecks.after.length > 0 && (
+                          <details>
+                            <summary>View remaining</summary>
+                            {fix.localChecks.after.map((item, i) => (
+                              <p key={i}>
+                                Line {item.line} · {item.title}
+                              </p>
+                            ))}
+                          </details>
+                        )}
+                      </div>
+                    )}
                     <p>{fix.explanation}</p>
                     {fix.stage === "syntax_only" && (
                       <>
@@ -752,6 +866,14 @@ export default function Workspace({
                       {diff ? "Show code" : "Show changes"}
                     </button>
                     <span className="spacer" />
+                    <button
+                      title="Download patch"
+                      disabled={code === fix.perfectCode}
+                      onClick={() => savePatch(fix)}
+                    >
+                      <FileDiff />
+                      Patch
+                    </button>
                     <button
                       title="Copy fixed code"
                       onClick={() => copy(fix.perfectCode)}
@@ -792,9 +914,12 @@ export default function Workspace({
                   <div className="bottom">
                     <button
                       className="btn primary grow-btn"
-                      onClick={() => load(fix.perfectCode, fullName, ext)}
+                      disabled={active || code === fix.perfectCode}
+                      onClick={() => applyFix(fix)}
                     >
-                      Use in editor
+                      {code === fix.perfectCode
+                        ? "No changes to apply"
+                        : "Use in editor"}
                       <ArrowRight />
                     </button>
                   </div>
@@ -811,7 +936,7 @@ export default function Workspace({
         <footer className="row">
           <span className="row">
             <Info />
-            AI review sends code to external providers.
+            Quick scan skips AI. AI review sends code to providers.
           </span>
           <span className="spacer" />
           <button disabled={active} onClick={() => run("generate-tests")}>
@@ -874,11 +999,14 @@ export default function Workspace({
             </p>
             <h3>Privacy and verification</h3>
             <p>
-              Requests send source to Groq or SambaNova, including fallback.
-              Remove secrets first. Local checks use Ruff, JSON parsing or
-              Tree-sitter. Generated fixes go through a second review. Always
-              run your own tests. The bookmark saves source and findings in this
-              browser.
+              Quick scan runs on the backend without AI. Filter findings by text
+              or enter #49 for line 49. Preview cleanup for eligible Python
+              changes. Download a patch before applying a fix, or undo it before
+              your next edit or file change. AI requests send source to Groq or
+              SambaNova, including fallback. Remove secrets first. Local checks
+              use Ruff, JSON parsing or Tree-sitter. Generated fixes go through
+              a second review. Always run your own tests. The bookmark saves
+              source and findings in this browser.
             </p>
           </>
         ) : modal === "Saved reviews" ? (

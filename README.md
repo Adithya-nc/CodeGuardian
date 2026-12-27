@@ -1,16 +1,21 @@
 # CodeGuardian
 
-CodeGuardian reviews one source file at a time. It combines local diagnostics with model suggestions, then checks proposed fixes before you compare or apply them. Only submit code you can share with the configured providers.
+CodeGuardian reviews one source file at a time. It combines local diagnostics with model suggestions, then checks proposed fixes before you compare or apply them. Use **Quick scan** for a server-side check without an AI key. Only use AI features on code you can share with the configured providers.
 
 ## Review a file
 
 Open the Dashboard at `/` for an illustrative report or go straight to `/analyzer` for the editor.
 
 1. Choose **New analysis**. Drop a UTF-8 file into the workspace or paste code and choose the language.
-2. Select **Analyze code** or press Ctrl/⌘ + Enter. The report combines a health score, estimated quality dimensions and issue counts. In local-only mode, AI scores are unavailable. **Run security check** requests a separate assessment.
-3. Filter by severity. Expand a finding to jump to its line in **Deep Analyzer**. Editing clears the current report.
-4. Choose **Perfect Code** and compare changes before applying a revision. Run project tests before merging.
-5. Use the sidebar to generate tests or Markdown documentation. Bookmarking saves the source and report in this browser. Open **History** to restore or remove a saved report. The download button exports report JSON.
+2. Choose **Quick scan** for local diagnostics on the CodeGuardian server. It uses no AI quota. Choose **Analyze code** or press Ctrl/⌘ + Enter in the editor for model-assisted review and estimated quality scores. **Run security check** requests a separate AI assessment.
+3. Search by message or rule, such as `F401`, or use `#49` to match line 49. Combine a search with a severity filter. Expand a finding to jump to its source. Editing clears the report.
+4. After a Python quick scan, **Preview cleanup** appears when a limited edit passes rechecking. For broader changes, select **Perfect Code**. Review the diff and the **Local findings** counts. **View remaining** lists findings at their new line numbers.
+5. Download the revised file or a unified **Patch**, or choose **Use in editor**. **Undo changes** restores the previous source, report and preview until you edit, replace the file, apply another revision or reload. Run your project tests before merging.
+6. Use the sidebar to generate tests or Markdown documentation. Bookmarking saves the source and report in this browser. Open **History** to restore or remove a saved report. The download button exports report JSON.
+
+Quick scan and cleanup send the source to your CodeGuardian backend. They skip AI providers. The counts compare the same local checks on both versions and exclude AI-only findings. Zero means those checks found nothing. It does not guarantee correct behavior.
+
+Patches target a single filename in the current directory and use the editor’s normalized line endings. Filenames outside letters, digits, dots, hyphens and underscores are sanitized. Verify the filename and run `git apply --check filename.py.patch` before `git apply filename.py.patch`.
 
 You can paste a single Markdown code block into an empty editor or replace the full selection. The editor removes matching Markdown fences before analysis and numbers the lines of the actual source. A language label matching the selected language also works if the closing fence was left out. Paste only one block at a time. Prose, multiple blocks, and mismatched language labels are left for you to edit.
 
@@ -59,11 +64,12 @@ When AI review is unavailable, the issue list includes the provider error alongs
 
 When the only remaining Python diagnostics are unused imports, Perfect Code asks Ruff to remove them using its safe F401 fixes. It runs local checks again and sends the cleaned revision for AI verification. Review the diff for imports with intentional side effects. The original file stays unchanged until you apply a revision.
 
-Perfect Code checks complete model responses against the expected fields. Missing fields and truncated responses trigger the other provider when fallback is enabled. A candidate must pass local checks and AI review. The service can make one further repair attempt when those checks find defects. Both stages may use the same provider. This workflow uses inference and does not train model weights.
+Perfect Code checks complete model responses against the expected fields. Missing fields and truncated responses trigger the other provider when fallback is enabled. AI-generated candidates must pass parser and lint checks and a separate AI review. Advisory patterns can remain visible for manual inspection. The service can make one further repair attempt when those checks find defects. Both stages may use the same provider. This workflow uses inference and does not train model weights.
 
 | Result | What to do |
 | --- | --- |
-| Local checks and AI review passed (`reviewed`) | Inspect the diff and run your tests. |
+| Python cleanup preview (`cleanup`) | Quick scan can suggest unused import removal or limited syntax repairs without AI. Check remaining findings, indentation and import side effects. |
+| Syntax checks and AI review passed (`reviewed`) | Inspect the diff and run your tests. |
 | Python syntax fixed locally (`syntax_only`) | AI was unavailable. Check the indentation and logic. Select **Retry AI review and fixes** to request a full review of the original source. |
 | No revision (`failed`) | Read the reason in the workspace. For an access error, update the named key or model in `backend/.env` and restart the API. For a rate limit, wait for the indicated interval. |
 
