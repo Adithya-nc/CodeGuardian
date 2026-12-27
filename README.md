@@ -4,14 +4,24 @@ CodeGuardian reviews one source file at a time. It combines local diagnostics wi
 
 ## Review a file
 
-Open the Dashboard at `/` for an illustrative report or go straight to `/analyzer` for the editor.
+Open the dashboard at `/` or `/dashboard`, go straight to the editor at `/analyzer`, or open saved submissions at `/history`.
 
 1. Choose **New analysis**. Drop a UTF-8 file into the workspace or paste code and choose the language.
 2. Choose **Quick scan** for local diagnostics on the CodeGuardian server. It uses no AI quota. Choose **Analyze code** or press Ctrl/⌘ + Enter in the editor for model-assisted review and estimated quality scores. **Run security check** requests a separate AI assessment.
 3. Search by message or rule, such as `F401`, or use `#49` to match line 49. Combine a search with a severity filter. Expand a finding to jump to its source. Editing clears the report.
 4. After a Python quick scan, **Preview cleanup** appears when a limited edit passes rechecking. For broader changes, select **Perfect Code**. Review the diff and the **Local findings** counts. **View remaining** lists findings at their new line numbers.
 5. Download the revised file or a unified **Patch**, or choose **Use in editor**. **Undo changes** restores the previous source, report and preview until you edit, replace the file, apply another revision or reload. Run your project tests before merging.
-6. Use the sidebar to generate tests or Markdown documentation. Bookmarking saves the source and report in this browser. Open **History** to restore or remove a saved report. The download button exports report JSON.
+6. Use the sidebar to generate tests or Markdown documentation. **History** keeps the results with the submitted source. Use the bookmark button to make a version easy to filter.
+
+## History and dashboard
+
+- Each nonempty paste saves the resulting editor contents as a new version, even if the code is identical or has never been analyzed. A partial paste also records the inserted fragment. Uploads and applied revisions get separate entries. If you type changes, run a check to save the edited version.
+- **History** searches filenames, source, language and current findings. Filter by language or status. Click a row to reopen it. Expand **Entry details** for the exact source, recorded checks, generation results and errors. Select two checkboxes in order to compare the first version against the second. Export one entry or all filtered results as JSON.
+- **Dashboard** starts with pasted code across all time. Switch to uploads or all sources, or limit the date range. The graph plots individual values and the running average in submission order. Scores use each entry's latest scored AI review. A repeat review updates that entry. Drafts and Quick Scans contribute no score. Issue averages use each entry's latest completed review, including Quick Scans. Quality averages use only available values for each dimension. Example reports are excluded.
+
+**Storage and privacy.** Saving a paste uses this browser's IndexedDB without contacting an AI provider. Existing browser bookmarks migrate automatically. Anyone with access to the browser profile may be able to read saved source and results. Avoid pasting secrets. Use **Entry details → Delete** to remove a version. Clearing site data or losing browser storage can erase history. JSON exports contain source and should be protected. The earlier Firebase archive remains at `/history/archive`.
+
+## Check coverage
 
 Quick scan and cleanup send the source to your CodeGuardian backend. They skip AI providers. The counts compare the same local checks on both versions and exclude AI-only findings. Zero means those checks found nothing. It does not guarantee correct behavior.
 
@@ -88,6 +98,8 @@ If AI generation or verification is unavailable, the Python fallback starts from
 ## Check changes
 
 Run `npm run typecheck` from the root. In the activated backend environment run `python -m pytest -q tests` from backend. Tests mock AI responses. Use `npm run build` and `npm start` to verify the production frontend.
+
+For a browser regression test with simulated AI responses, install Playwright in a separate Python environment (`python -m pip install playwright` and `python -m playwright install chromium`). With the frontend running, execute `python tests/history_smoke.py` from the project root. The test uses a fresh browser context and leaves your history untouched.
 
 ## Deployment
 

@@ -21,6 +21,9 @@ import {
 type Props = {
   collapse: () => void;
   dashboard: boolean;
+  section: "Dashboard" | "History" | "Review";
+  overview: () => void;
+  history: () => void;
   dark: boolean;
   toggleTheme: () => void;
   onReport: () => void;
@@ -108,20 +111,23 @@ export function Navigation(props: Props) {
         <nav>
           <div className="nav-label">Workspace</div>
           <button
-            aria-current={props.dashboard ? "page" : undefined}
-            onClick={props.onReport}
+            aria-current={props.section === "Dashboard" ? "page" : undefined}
+            onClick={props.overview}
           >
             <LayoutDashboard />
             Dashboard
           </button>
           <button
-            aria-current={!props.dashboard ? "page" : undefined}
+            aria-current={props.section === "Review" ? "page" : undefined}
             onClick={props.onEditor}
           >
             <SearchCode />
             Deep Analyzer
           </button>
-          <button onClick={() => props.modal("Saved reviews")}>
+          <button
+            onClick={props.history}
+            aria-current={props.section === "History" ? "page" : undefined}
+          >
             <History />
             History
           </button>
@@ -177,9 +183,15 @@ export function Navigation(props: Props) {
         <span className="separator" />
         <span className="crumb">Workspace</span>
         <ChevronRight className="crumb" />
-        <strong>{props.dashboard ? "Dashboard" : "Deep Analyzer"}</strong>
+        <strong>
+          {props.section === "Review"
+            ? props.dashboard
+              ? "Analysis report"
+              : "Deep Analyzer"
+            : props.section}
+        </strong>
         <div className="spacer" />
-        {props.dashboard ? (
+        {props.section === "Review" && props.dashboard ? (
           <button className="mast-action" onClick={props.onEditor}>
             <CodeXml />
             View code

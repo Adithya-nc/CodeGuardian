@@ -72,7 +72,7 @@ export default function Editor({
   ext: string;
   issues: Finding[];
   jump?: { line: number };
-  onEdit: (text: string) => void;
+  onEdit: (text: string, pasted?: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
     view = useRef<EditorView | null>(null);
@@ -98,7 +98,18 @@ export default function Editor({
         }),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) edit.current(update.state.doc.toString());
+          if (!update.docChanged) return;
+          const paste = update.transactions.find((tr) =>
+            tr.isUserEvent("input.paste"),
+          );
+          const parts: string[] = [];
+          paste?.changes.iterChanges((_a, _b, _c, _d, inserted) =>
+            parts.push(inserted.toString()),
+          );
+          edit.current(
+            update.state.doc.toString(),
+            paste ? parts.join("\n") : undefined,
+          );
         }),
       ],
     });

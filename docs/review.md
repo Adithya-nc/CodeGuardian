@@ -2,7 +2,13 @@
 
 ## Request flow
 
-Next.js server code uses PYTHON_BACKEND_URL to call FastAPI. The factory in backend/app/main.py registers routes, exception handling and middleware. Routes assemble prompts and call the AI orchestrator, which selects providers and limits concurrent requests. The workspace only persists bookmarked reviews in browser storage. Firebase is used by the legacy history archive. Redis supports caching, request limits and RQ jobs.
+Next.js server code uses PYTHON_BACKEND_URL to call FastAPI. The factory in backend/app/main.py registers routes, exception handling and middleware. Routes assemble prompts and call the AI orchestrator, which selects providers and limits concurrent requests. The workspace saves submissions and results in browser IndexedDB. Firebase is used by the legacy history archive at `/history/archive`. Redis supports caching, request limits and RQ jobs.
+
+### Browser history
+
+CodeMirror paste transactions create independent snapshots, including partial inserts. Requests capture the active entry ID before starting, so late results stay with their original source when the user switches documents. The browser stores completed task output, the latest report, the latest scored review and the active revision preview. Per-entry IndexedDB transactions merge updates. A BroadcastChannel tells other open tabs when they should reread history. Existing bookmarks migrate from localStorage after the database transaction succeeds.
+
+History is scoped to the site and browser profile. It is independent of Firebase account changes. Treat it as sensitive data on shared devices. The dashboard computes aggregates in the browser. Missing scores are excluded from averages and repeated checks of the same snapshot count once.
 
 ### Local diagnostics and revision comparison
 
@@ -23,4 +29,4 @@ The backend passed 152 tests, including duplicate finding detection, Markdown co
 
 The Next.js production build and TypeScript check passed. Browser checks covered source upload, Quick scan, text and line search, severity filtering, cleanup preview, patch application, undo, line navigation, theme changes, bookmarks, fixes, diff, apply, test and documentation generation. Live examples used Groq. SambaNova rejected authentication, so successful inference there remains unverified. Firebase persistence, live Redis and queue processing, and the production Compose stack remain unverified.
 
-The dashboard and Deep Analyzer share the same editor state while you switch views. The sample is labeled, and live quality estimates come from the review response. Unavailable dimensions are shown explicitly. The legacy API endpoints remain for compatibility. The previous Firebase history is linked from Saved reviews.
+The dashboard and Deep Analyzer share the same editor state while you switch views. The sample is labeled, and live quality estimates come from the review response. Unavailable dimensions are shown explicitly. The legacy API endpoints remain for compatibility. History links to the previous Firebase archive.
